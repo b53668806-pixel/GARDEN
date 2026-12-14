@@ -102,7 +102,7 @@ export default function LoginPage() {
                 type="text"
                 className="form-control"
                 style={{ paddingLeft: 40 }}
-                placeholder="garden123"
+                placeholder="Loginni kiriting"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoFocus
@@ -155,7 +155,6 @@ export default function LoginPage() {
             <ArrowLeft size={15} />
             <span>Saytga qaytish</span>
           </Link>
-          <span>Demo: garden123 / 1234</span>
         </div>
       </div>
     </div>
