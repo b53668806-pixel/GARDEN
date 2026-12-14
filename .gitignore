@@ -1,0 +1,21 @@
+# Bog'liqliklar va build fayllari
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Muhit o'zgaruvchilari
+.env
+.env.*
+
+# Tahrirlovchi va tizim fayllari
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
