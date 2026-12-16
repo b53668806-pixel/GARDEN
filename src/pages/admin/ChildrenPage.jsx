@@ -1,18 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Download, Eye, Edit2, Trash2 } from 'lucide-react';
+import { Plus, Download, Eye, Edit2, Archive, RotateCcw, Trash2 } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import DataTable from '../../components/DataTable';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import { dispatchMutation } from '../../app/persistMiddleware';
+import StoredImage from '../../components/StoredImage';
 import ChildFormModal from './ChildFormModal';
-import { deleteChild } from '../../features/children/childrenSlice';
+import { archiveChild, deleteChild, restoreChild } from '../../features/children/childrenSlice';
 import { addToast, clearChildDraftFromApplication } from '../../features/ui/uiSlice';
-import { calculateChildLedger } from '../../utils/finance';
+import { calculateChildLedger, isChildArchived } from '../../utils/finance';
 import { calculateAge, formatCurrency, formatDate, getFallbackAvatar } from '../../utils/formatters';
 import { exportToExcel } from '../../utils/excelExport';
 
-// Bolalar ro'yxati sahifasi: jadval, filtrlar, qo'shish/tahrirlash, Excel eksport
+// Bolalar ro'yxati sahifasi: faol/arxiv tablari, jadval, filtrlar, qo'shish/tahrirlash, Excel eksport
 export default function ChildrenPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -22,12 +24,14 @@ export default function ChildrenPage() {
   const payments = useSelector((state) => state.payments.items);
   const draft = useSelector((state) => state.ui.childDraftFromApplication);
 
+  const [tab, setTab] = useState('active'); // 'active' | 'archived'
   const [groupFilter, setGroupFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingChild, setEditingChild] = useState(null);
   const [draftData, setDraftData] = useState(null);
-  const [deletingChild, setDeletingChild] = useState(null);
+  const [archivingChild, setArchivingChild] = useState(null);
+  const [permanentDeletingChild, setPermanentDeletingChild] = useState(null);
 
   // Arizalar bo'limidan "Qabul qilindi" bosilganda modalni avtomatik to'ldirib ochish
   useEffect(() => {
@@ -47,45 +51,62 @@ export default function ChildrenPage() {
       const group = groupMap.get(child.groupId);
       return {
         ...child,
+        archived: isChildArchived(child),
         age: calculateAge(child.birthDate),
         groupName: group?.name || 'Guruhsiz',
         paymentStatus: ledger.overallStatus,
         totalDebt: ledger.totalDebt,
         prepayment: ledger.prepayment,
         effectiveFee: ledger.monthlyRate,
+        paymentsCount: ledger.payments.length,
       };
     });
   }, [children, payments, groupMap]);
 
+  const activeCount = useMemo(() => enrichedRows.filter((r) => !r.archived).length, [enrichedRows]);
+  const archivedCount = useMemo(() => enrichedRows.filter((r) => r.archived).length, [enrichedRows]);
+
   const filteredRows = useMemo(() => {
     return enrichedRows.filter((row) => {
+      if (tab === 'active' && row.archived) return false;
+      if (tab === 'archived' && !row.archived) return false;
       if (groupFilter !== 'all' && row.groupId !== groupFilter) return false;
       if (statusFilter === 'tolangan' && row.paymentStatus === 'qarzdor') return false;
       if (statusFilter === 'qarzdor' && row.paymentStatus !== 'qarzdor') return false;
       return true;
     });
-  }, [enrichedRows, groupFilter, statusFilter]);
+  }, [enrichedRows, tab, groupFilter, statusFilter]);
 
   const handleExport = () => {
     const exportRows = filteredRows.map((r, i) => ({
       '№': i + 1,
       'Bola F.I.Sh.': r.fullName,
+      Holat: r.archived ? 'Arxiv' : 'Faol',
       Guruh: r.groupName,
-      Yosh: `${r.age} yosh`,
+      Yosh: r.age,
       "Tug'ilgan sana": formatDate(r.birthDate),
       'Ota-ona': r.parentName,
       Telefon: r.parentPhone,
-      'Oylik tarif': formatCurrency(r.effectiveFee),
+      "Oylik tarif (so'm)": Number(r.effectiveFee) || 0,
+      "Qarzdorlik (so'm)": Number(r.totalDebt) || 0,
+      "Oldindan to'lov (so'm)": Number(r.prepayment) || 0,
       "To'lov holati":
         r.paymentStatus === 'qarzdor'
-          ? `Qarzdor (${formatCurrency(r.totalDebt)})`
+          ? 'Qarzdor'
           : r.paymentStatus === 'oldindan'
-          ? `Oldindan (${formatCurrency(r.prepayment)})`
+          ? 'Oldindan'
           : "To'langan",
     }));
     const ok = exportToExcel(exportRows, 'Bolalar_royxati', 'Bolalar');
     if (ok) {
       dispatch(addToast({ message: "Bolalar ro'yxati Excel faylga yuklandi", type: 'success' }));
+    }
+  };
+
+  const handleRestore = (row) => {
+    const res = dispatchMutation(dispatch, restoreChild(row.id));
+    if (res.ok) {
+      dispatch(addToast({ message: `${row.fullName} faol ro'yxatga qaytarildi`, type: 'success' }));
     }
   };
 
@@ -95,13 +116,17 @@ export default function ChildrenPage() {
       label: 'Bola',
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-          <img
-            src={row.photo || getFallbackAvatar(row.fullName)}
+          <StoredImage
+            src={row.photo}
+            fallback={getFallbackAvatar(row.fullName)}
             alt={row.fullName}
             style={{ width: 38, height: 38, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }}
           />
           <div>
-            <div style={{ fontWeight: 800 }}>{row.fullName}</div>
+            <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span>{row.fullName}</span>
+              {row.archived && <span className="badge badge-neutral">Arxiv</span>}
+            </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
               {row.gender} • {row.parentName}
             </div>
@@ -176,26 +201,51 @@ export default function ChildrenPage() {
           >
             <Eye size={15} />
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            title="Tahrirlash"
-            onClick={() => {
-              setDraftData(null);
-              setEditingChild(row);
-              setModalOpen(true);
-            }}
-          >
-            <Edit2 size={15} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger btn-sm"
-            title="O'chirish"
-            onClick={() => setDeletingChild(row)}
-          >
-            <Trash2 size={15} />
-          </button>
+          {!row.archived ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                title="Tahrirlash"
+                onClick={() => {
+                  setDraftData(null);
+                  setEditingChild(row);
+                  setModalOpen(true);
+                }}
+              >
+                <Edit2 size={15} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                title="Arxivlash"
+                onClick={() => setArchivingChild(row)}
+              >
+                <Archive size={15} />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-success btn-sm"
+                title="Faol ro'yxatga qaytarish"
+                onClick={() => handleRestore(row)}
+              >
+                <RotateCcw size={15} />
+              </button>
+              {row.totalDebt === 0 && row.paymentsCount === 0 && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  title="Butunlay o'chirish"
+                  onClick={() => setPermanentDeletingChild(row)}
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+            </>
+          )}
         </div>
       ),
     },
@@ -205,7 +255,7 @@ export default function ChildrenPage() {
     <div>
       <PageHeader
         title="Bolalar"
-        subtitle={`Jami ${children.length} nafar tarbiyalanuvchi ro'yxati`}
+        subtitle={`Faol: ${activeCount} nafar • Arxivda: ${archivedCount} nafar`}
         actions={
           <>
             <button type="button" className="btn btn-secondary" onClick={handleExport}>
@@ -227,6 +277,23 @@ export default function ChildrenPage() {
           </>
         }
       />
+
+      <div className="tabs-bar">
+        <button
+          type="button"
+          className={`btn btn-sm ${tab === 'active' ? 'btn-primary' : 'btn-ghost'}`}
+          onClick={() => setTab('active')}
+        >
+          Faol bolalar ({activeCount})
+        </button>
+        <button
+          type="button"
+          className={`btn btn-sm ${tab === 'archived' ? 'btn-primary' : 'btn-ghost'}`}
+          onClick={() => setTab('archived')}
+        >
+          Arxiv ({archivedCount})
+        </button>
+      </div>
 
       <DataTable
         columns={columns}
@@ -276,13 +343,29 @@ export default function ChildrenPage() {
       />
 
       <ConfirmDialog
-        isOpen={Boolean(deletingChild)}
-        onClose={() => setDeletingChild(null)}
-        title="Bolani o'chirish"
-        message={`${deletingChild?.fullName} ro'yxatdan o'chirilsinmi?`}
+        isOpen={Boolean(archivingChild)}
+        onClose={() => setArchivingChild(null)}
+        title="Bolani arxivga o'tkazish"
+        message={`${archivingChild?.fullName} arxivga o'tkazilsinmi? Mavjud to'lov tarixi va qarzdorligi saqlanib qoladi.`}
+        confirmText="Ha, arxivlash"
         onConfirm={() => {
-          dispatch(deleteChild(deletingChild.id));
-          dispatch(addToast({ message: "Bola ro'yxatdan o'chirildi", type: 'info' }));
+          const res = dispatchMutation(dispatch, archiveChild(archivingChild.id));
+          if (res.ok) {
+            dispatch(addToast({ message: "Bola arxivga o'tkazildi", type: 'info' }));
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(permanentDeletingChild)}
+        onClose={() => setPermanentDeletingChild(null)}
+        title="Bolani butunlay o'chirish"
+        message={`${permanentDeletingChild?.fullName} arxivdan butunlay o'chirilsinmi?`}
+        onConfirm={() => {
+          const res = dispatchMutation(dispatch, deleteChild(permanentDeletingChild.id));
+          if (res.ok) {
+            dispatch(addToast({ message: "Bola butunlay o'chirildi", type: 'info' }));
+          }
         }}
       />
     </div>

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Phone, MapPin, Clock, Mail, Send, CheckCircle2 } from 'lucide-react';
 import ScrollReveal from '../../components/ScrollReveal';
 import FormField from '../../components/FormField';
+import { dispatchMutation } from '../../app/persistMiddleware';
 import { addApplication } from '../../features/applications/applicationsSlice';
 import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
@@ -24,9 +25,12 @@ export default function ContactPage() {
   });
   const [errors, setErrors] = useState({});
   const [sent, setSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     const errs = validateForm(form, {
       parentName: { required: true, requiredMessage: 'Ismingizni kiriting' },
       phone: { required: true, phone: true },
@@ -36,37 +40,47 @@ export default function ContactPage() {
       setErrors(errs);
       return;
     }
-    setErrors({});
-    dispatch(
-      addApplication({
-        parentName: form.parentName,
-        phone: form.phone,
-        childName: form.childName || 'Ko‘rsatilmagan',
-        childAge: form.childAge || '—',
-        groupId: groups[0]?.id || '',
-        note: form.note,
-        source: 'aloqa',
-      })
-    );
-    setSent(true);
-    dispatch(addToast({ message: "Xabaringiz yuborildi! Tez orada javob beramiz.", type: 'success' }));
 
-    await dispatch(
-      dispatchTelegramNotification({
-        eventKey: 'onApplication',
-        eventLabel: 'Bog‘lanish xabari',
-        variables: {
-          ota_ona: form.parentName,
-          telefon: form.phone,
-          bola: form.childName || 'Aloqa formasi',
-          yosh: form.childAge || '—',
-          guruh: 'Aloqa sahifasi',
-          izoh: form.note,
-        },
-      })
-    );
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      setErrors({});
+      const saveRes = dispatchMutation(
+        dispatch,
+        addApplication({
+          parentName: form.parentName,
+          phone: form.phone,
+          childName: form.childName || 'Ko‘rsatilmagan',
+          childAge: form.childAge || '—',
+          groupId: groups[0]?.id || '',
+          note: form.note,
+          source: 'aloqa',
+        })
+      );
+      if (!saveRes.ok) return;
+      setSent(true);
+      dispatch(addToast({ message: "Xabaringiz yuborildi! Tez orada javob beramiz.", type: 'success' }));
 
-    setForm({ parentName: '', phone: '', childName: '', childAge: '3', note: '' });
+      await dispatch(
+        dispatchTelegramNotification({
+          eventKey: 'onApplication',
+          eventLabel: 'Bog‘lanish xabari',
+          variables: {
+            ota_ona: form.parentName,
+            telefon: form.phone,
+            bola: form.childName || 'Aloqa formasi',
+            yosh: form.childAge || '—',
+            guruh: 'Aloqa sahifasi',
+            izoh: form.note,
+          },
+        })
+      );
+
+      setForm({ parentName: '', phone: '', childName: '', childAge: '3', note: '' });
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -195,9 +209,9 @@ export default function ContactPage() {
                 />
               </FormField>
 
-              <button type="submit" className="btn btn-primary" style={{ marginTop: 6 }}>
+              <button type="submit" className="btn btn-primary" style={{ marginTop: 6 }} disabled={submitting}>
                 <Send size={17} />
-                <span>Xabarni yuborish</span>
+                <span>{submitting ? 'Yuborilmoqda...' : 'Xabarni yuborish'}</span>
               </button>
             </form>
           </div>

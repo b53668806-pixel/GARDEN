@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GARDENKIDS</title>
+    <script>
+      (function () {
+        var loc = window.location;
+        var target = loc.pathname + loc.search + loc.hash;
+        if (target && target !== '/' && target.indexOf('__spa_route=') === -1) {
+          loc.replace('/?__spa_route=' + encodeURIComponent(target));
+        } else {
+          loc.replace('/');
+        }
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

@@ -4,6 +4,7 @@ import { Edit2, Copy, Save, Utensils } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import Modal from '../../components/Modal';
 import FormField from '../../components/FormField';
+import { dispatchMutation } from '../../app/persistMiddleware';
 import {
   updateDayMenu,
   archiveAndStartNewWeek,
@@ -38,7 +39,8 @@ export default function MenuPage() {
   const handleSave = (e) => {
     e.preventDefault();
     if (!editingDay) return;
-    dispatch(updateDayMenu({ dayKey: editingDay.key, meals: form }));
+    const res = dispatchMutation(dispatch, updateDayMenu({ dayKey: editingDay.key, meals: form }));
+    if (!res.ok) return;
     dispatch(addToast({ message: `${editingDay.label} menyusi yangilandi`, type: 'success' }));
     setEditingDay(null);
   };
@@ -54,8 +56,10 @@ export default function MenuPage() {
               type="button"
               className="btn btn-secondary"
               onClick={() => {
-                dispatch(archiveAndStartNewWeek());
-                dispatch(addToast({ message: "Joriy hafta nusxasi saqlandi", type: 'info' }));
+                const res = dispatchMutation(dispatch, archiveAndStartNewWeek());
+                if (res.ok) {
+                  dispatch(addToast({ message: "Joriy hafta nusxasi saqlandi", type: 'info' }));
+                }
               }}
             >
               <Save size={16} />
@@ -65,8 +69,10 @@ export default function MenuPage() {
               type="button"
               className="btn btn-primary"
               onClick={() => {
-                dispatch(copyFromPreviousWeek());
-                dispatch(addToast({ message: "O'tgan hafta menyusi nusxalandi", type: 'success' }));
+                const res = dispatchMutation(dispatch, copyFromPreviousWeek());
+                if (res.ok) {
+                  dispatch(addToast({ message: "O'tgan hafta menyusi nusxalandi", type: 'success' }));
+                }
               }}
             >
               <Copy size={16} />
@@ -98,7 +104,8 @@ export default function MenuPage() {
           type="button"
           className={`btn btn-sm ${showMenuOnLanding ? 'btn-success' : 'btn-secondary'}`}
           onClick={() => {
-            dispatch(toggleShowMenuOnLanding());
+            const res = dispatchMutation(dispatch, toggleShowMenuOnLanding());
+            if (!res.ok) return;
             dispatch(
               addToast({
                 message: !showMenuOnLanding

@@ -6,10 +6,13 @@ import Modal from '../../components/Modal';
 import FormField from '../../components/FormField';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import EmptyState from '../../components/EmptyState';
+import { dispatchMutation } from '../../app/persistMiddleware';
+import StoredImage from '../../components/StoredImage';
 import { addGalleryItem, updateGalleryItem, deleteGalleryItem } from '../../features/gallery/gallerySlice';
 import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
-import { getFallbackAvatar, readImageAsDataUrl } from '../../utils/formatters';
+import { getFallbackAvatar } from '../../utils/formatters';
+import { saveUploadedImage } from '../../utils/imageStore';
 import { validateForm } from '../../utils/validators';
 
 const GALLERY_CATEGORIES = ["Mashg'ulotlar", "O'yin maydoni", 'Bayramlar', 'Ovqatlanish'];
@@ -43,12 +46,13 @@ export default function GalleryAdminPage() {
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    try {
-      const url = await readImageAsDataUrl(file, 720);
-      setForm((prev) => ({ ...prev, url }));
-    } catch {
-      dispatch(addToast({ message: "Rasmni yuklab bo'lmadi", type: 'error' }));
+    const res = await saveUploadedImage(file, 720);
+    if (res.ok) {
+      setForm((prev) => ({ ...prev, url: res.ref }));
+    } else {
+      dispatch(addToast({ message: res.error || "Rasmni yuklab bo'lmadi", type: 'error' }));
     }
+    e.target.value = '';
   };
 
   const handleSave = (e) => {
@@ -63,10 +67,12 @@ export default function GalleryAdminPage() {
     }
 
     if (editingItem) {
-      dispatch(updateGalleryItem({ ...form, id: editingItem.id }));
+      const saveRes = dispatchMutation(dispatch, updateGalleryItem({ ...form, id: editingItem.id }));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: 'Rasm yangilandi', type: 'success' }));
     } else {
-      dispatch(addGalleryItem(form));
+      const saveRes = dispatchMutation(dispatch, addGalleryItem(form));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: "Yangi rasm galereyaga qo'shildi", type: 'success' }));
     }
     setModalOpen(false);
@@ -93,12 +99,10 @@ export default function GalleryAdminPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 18 }}>
           {gallery.map((item) => (
             <div key={item.id} className="card" style={{ overflow: 'hidden' }}>
-              <img
+              <StoredImage
                 src={item.url}
+                fallback={getFallbackAvatar(item.title)}
                 alt={item.title}
-                onError={(e) => {
-                  e.currentTarget.src = getFallbackAvatar(item.title);
-                }}
                 style={{ width: '100%', height: 190, objectFit: 'cover' }}
               />
               <div style={{ padding: 16 }}>
@@ -196,8 +200,9 @@ export default function GalleryAdminPage() {
           </FormField>
 
           {form.url && (
-            <img
+            <StoredImage
               src={form.url}
+              fallback={getFallbackAvatar(form.title || 'GK')}
               alt="Ko'rib chiqish"
               style={{ width: '100%', maxHeight: 200, objectFit: 'cover', borderRadius: 14 }}
             />
@@ -211,8 +216,10 @@ export default function GalleryAdminPage() {
         title="Rasmni o'chirish"
         message={`"${deletingItem?.title}" rasmi galereyadan o'chirilsinmi?`}
         onConfirm={() => {
-          dispatch(deleteGalleryItem(deletingItem.id));
-          dispatch(addToast({ message: "Rasm o'chirildi", type: 'info' }));
+          const res = dispatchMutation(dispatch, deleteGalleryItem(deletingItem.id));
+          if (res.ok) {
+            dispatch(addToast({ message: "Rasm o'chirildi", type: 'info' }));
+          }
         }}
       />
     </div>

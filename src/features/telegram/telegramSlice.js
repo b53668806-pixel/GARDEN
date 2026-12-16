@@ -91,13 +91,16 @@ export function dispatchTelegramNotification({
           text,
         });
 
+    const historyPhoto =
+      photoToSend && /^https?:\/\//i.test(photoToSend) ? photoToSend : '';
+
     dispatch(
       addTelegramLog({
         eventLabel: eventLabel || eventKey || 'Xabar',
         recipient: variables?.ota_ona || variables?.bola || telegram.chatId || 'Admin chat',
         message: text,
         hasPhoto: Boolean(photoToSend),
-        photo: photoToSend || '',
+        photo: historyPhoto,
         status: res.ok ? 'Yuborildi' : res.skipped ? 'Sozlanmagan' : 'Xatolik',
         error: res.error || '',
       })

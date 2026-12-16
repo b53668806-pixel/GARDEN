@@ -11,10 +11,14 @@ import {
   CheckCircle2,
   X,
   UserCircle2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import DataTable from '../../components/DataTable';
 import FormField from '../../components/FormField';
+import { dispatchMutation } from '../../app/persistMiddleware';
+import StoredImage from '../../components/StoredImage';
 import {
   saveTelegramConfig,
   clearTelegramHistory,
@@ -26,7 +30,8 @@ import {
   setTelegramBotProfilePhoto,
   removeTelegramBotProfilePhoto,
 } from '../../utils/telegramApi';
-import { formatDateTime, getFallbackAvatar, readImageAsDataUrl } from '../../utils/formatters';
+import { formatDateTime, getFallbackAvatar } from '../../utils/formatters';
+import { blobToDataUrl, compressImageFileToBlob, saveUploadedImage } from '../../utils/imageStore';
 
 // Telegram Bot sozlamalari, rasm biriktirish, shablonlar va rasmli xabar yuborish sahifasi
 export default function TelegramPage() {
@@ -35,6 +40,7 @@ export default function TelegramPage() {
   const gallery = useSelector((state) => state.gallery.items);
 
   const [botToken, setBotToken] = useState(telegram.botToken || '');
+  const [showBotToken, setShowBotToken] = useState(false);
   const [chatId, setChatId] = useState(telegram.chatId || '');
   const [defaultPhoto, setDefaultPhoto] = useState(telegram.defaultPhoto || '');
   const [attachPhoto, setAttachPhoto] = useState(
@@ -57,6 +63,15 @@ export default function TelegramPage() {
 
   const isConfigured = Boolean(botToken.trim() && chatId.trim());
 
+  useEffect(() => {
+    setBotToken(telegram.botToken || '');
+    setChatId(telegram.chatId || '');
+    setDefaultPhoto(telegram.defaultPhoto || '');
+    setAttachPhoto(telegram.attachPhoto !== undefined ? Boolean(telegram.attachPhoto) : true);
+    setToggles(telegram.toggles || {});
+    setTemplates(telegram.templates || {});
+  }, [telegram.botToken, telegram.chatId, telegram.defaultPhoto, telegram.attachPhoto, telegram.toggles, telegram.templates]);
+
   // Sahifa ochilganda Telegram bot ma'lumotlari va joriy profil rasmini yuklash
   useEffect(() => {
     if (!telegram.botToken?.trim()) return;
@@ -73,7 +88,8 @@ export default function TelegramPage() {
 
   const handleSave = (e) => {
     e.preventDefault();
-    dispatch(
+    const saveRes = dispatchMutation(
+      dispatch,
       saveTelegramConfig({
         botToken,
         chatId,
@@ -83,31 +99,34 @@ export default function TelegramPage() {
         templates,
       })
     );
+    if (!saveRes.ok) return;
     dispatch(addToast({ message: 'Telegram bot sozlamalari va rasm saqlandi', type: 'success' }));
   };
 
   const handleUploadDefaultPhoto = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    try {
-      const dataUrl = await readImageAsDataUrl(file, 720);
-      setDefaultPhoto(dataUrl);
-      if (!postPhoto) setPostPhoto(dataUrl);
+    const res = await saveUploadedImage(file, 720);
+    if (res.ok) {
+      setDefaultPhoto(res.ref);
+      if (!postPhoto) setPostPhoto(res.ref);
       dispatch(addToast({ message: 'Bot rasmi yuklandi (Saqlash tugmasini bosing)', type: 'info' }));
-    } catch {
-      dispatch(addToast({ message: "Rasmni yuklab bo'lmadi", type: 'error' }));
+    } else {
+      dispatch(addToast({ message: res.error || "Rasmni yuklab bo'lmadi", type: 'error' }));
     }
+    e.target.value = '';
   };
 
   const handleUploadPostPhoto = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    try {
-      const dataUrl = await readImageAsDataUrl(file, 720);
-      setPostPhoto(dataUrl);
-    } catch {
-      dispatch(addToast({ message: "Rasmni yuklab bo'lmadi", type: 'error' }));
+    const res = await saveUploadedImage(file, 720);
+    if (res.ok) {
+      setPostPhoto(res.ref);
+    } else {
+      dispatch(addToast({ message: res.error || "Rasmni yuklab bo'lmadi", type: 'error' }));
     }
+    e.target.value = '';
   };
 
   const handleCheckBot = async () => {
@@ -132,11 +151,13 @@ export default function TelegramPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await readImageAsDataUrl(file, 720);
+      const blob = await compressImageFileToBlob(file, 720, 0.85);
+      const dataUrl = await blobToDataUrl(blob);
       setAvatarDraft(dataUrl);
     } catch {
       dispatch(addToast({ message: "Rasmni o'qib bo'lmadi", type: 'error' }));
     }
+    e.target.value = '';
   };
 
   const handleSetBotProfileAvatar = async () => {
@@ -176,7 +197,8 @@ export default function TelegramPage() {
   };
 
   const handleTestMessage = async () => {
-    dispatch(
+    const saveRes = dispatchMutation(
+      dispatch,
       saveTelegramConfig({
         botToken,
         chatId,
@@ -186,6 +208,7 @@ export default function TelegramPage() {
         templates,
       })
     );
+    if (!saveRes.ok) return;
     setSendingTest(true);
     const res = await dispatch(
       dispatchTelegramNotification({
@@ -209,7 +232,8 @@ export default function TelegramPage() {
       dispatch(addToast({ message: 'Rasm yoki xabar matnini kiriting', type: 'warning' }));
       return;
     }
-    dispatch(
+    const saveRes = dispatchMutation(
+      dispatch,
       saveTelegramConfig({
         botToken,
         chatId,
@@ -219,6 +243,7 @@ export default function TelegramPage() {
         templates,
       })
     );
+    if (!saveRes.ok) return;
     setSendingPost(true);
     const res = await dispatch(
       dispatchTelegramNotification({
@@ -423,21 +448,33 @@ export default function TelegramPage() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <FormField label="Bot Token" hint="@BotFather orqali olingan token">
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="123456789:AA..."
-                  value={botToken}
-                  onChange={(e) => setBotToken(e.target.value)}
-                />
+              <FormField label="Bot Token" hint="@BotFather orqali olingan token (faqat shu brauzerda saqlanadi)">
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    type={showBotToken ? 'text' : 'password'}
+                    autoComplete="off"
+                    className="form-control"
+                    placeholder="123456789:AA..."
+                    value={botToken}
+                    onChange={(e) => setBotToken(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setShowBotToken((v) => !v)}
+                    aria-label={showBotToken ? 'Tokenni yashirish' : "Tokenni ko'rsatish"}
+                    title={showBotToken ? 'Tokenni yashirish' : "Tokenni ko'rsatish"}
+                  >
+                    {showBotToken ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
               </FormField>
 
               <FormField label="Chat ID (User ID / Guruh ID)" hint="Xabarlar boradigan Telegram ID">
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="1895361408"
+                  placeholder="Masalan: 123456789"
                   value={chatId}
                   onChange={(e) => setChatId(e.target.value)}
                 />
@@ -515,12 +552,10 @@ export default function TelegramPage() {
               </FormField>
 
               {defaultPhoto ? (
-                <img
+                <StoredImage
                   src={defaultPhoto}
+                  fallback={getFallbackAvatar('TG')}
                   alt="Telegram bot rasmi"
-                  onError={(e) => {
-                    e.currentTarget.src = getFallbackAvatar('TG');
-                  }}
                   style={{
                     width: '100%',
                     height: 150,
@@ -554,9 +589,10 @@ export default function TelegramPage() {
                   </div>
                   <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
                     {gallery.slice(0, 6).map((g) => (
-                      <img
+                      <StoredImage
                         key={g.id}
                         src={g.url}
+                        fallback={getFallbackAvatar(g.title)}
                         alt={g.title}
                         title={g.title}
                         onClick={() => setDefaultPhoto(g.url)}
@@ -661,8 +697,9 @@ export default function TelegramPage() {
 
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             {postPhoto ? (
-              <img
+              <StoredImage
                 src={postPhoto}
+                fallback={getFallbackAvatar('TG')}
                 alt="Post rasmi"
                 style={{ width: 96, height: 64, borderRadius: 12, objectFit: 'cover' }}
               />
@@ -693,8 +730,10 @@ export default function TelegramPage() {
               type="button"
               className="btn btn-danger btn-sm"
               onClick={() => {
-                dispatch(clearTelegramHistory());
-                dispatch(addToast({ message: 'Xabarlar tarixi tozalandi', type: 'info' }));
+                const res = dispatchMutation(dispatch, clearTelegramHistory());
+                if (res.ok) {
+                  dispatch(addToast({ message: 'Xabarlar tarixi tozalandi', type: 'info' }));
+                }
               }}
             >
               <Trash2 size={15} />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -20,10 +20,12 @@ import {
 import ScrollReveal from '../../components/ScrollReveal';
 import AnimatedCounter from '../../components/AnimatedCounter';
 import FormField from '../../components/FormField';
+import { dispatchMutation } from '../../app/persistMiddleware';
 import { addApplication } from '../../features/applications/applicationsSlice';
 import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { formatPhoneInput, getTodayWeekdayKey, UZ_WEEKDAYS } from '../../utils/formatters';
+import { isChildArchived } from '../../utils/finance';
 import { validateForm } from '../../utils/validators';
 
 // Bosh sahifa: Hero, raqamlar, afzalliklar, kunlik tartib, bugungi menyu, tariflar, sharhlar va ariza formasi
@@ -31,7 +33,8 @@ export default function HomePage() {
   const dispatch = useDispatch();
   const settings = useSelector((state) => state.settings);
   const groups = useSelector((state) => state.groups.items);
-  const children = useSelector((state) => state.children.items);
+  const allChildren = useSelector((state) => state.children.items);
+  const children = allChildren.filter((c) => !isChildArchived(c));
   const staff = useSelector((state) => state.staff.items);
   const weekMenu = useSelector((state) => state.menu.weekMenu);
 
@@ -49,6 +52,8 @@ export default function HomePage() {
   });
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const advantages = [
     {
@@ -135,6 +140,7 @@ export default function HomePage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     const validationErrors = validateForm(form, {
       parentName: { required: true, requiredMessage: 'Ota-ona ismini kiriting' },
       phone: { required: true, phone: true },
@@ -147,42 +153,51 @@ export default function HomePage() {
       return;
     }
 
-    setErrors({});
-    const selectedGroup = groups.find((g) => g.id === form.groupId);
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      setErrors({});
+      const selectedGroup = groups.find((g) => g.id === form.groupId);
 
-    dispatch(
-      addApplication({
-        ...form,
-        source: 'ariza',
-      })
-    );
+      const saveRes = dispatchMutation(
+        dispatch,
+        addApplication({
+          ...form,
+          source: 'ariza',
+        })
+      );
+      if (!saveRes.ok) return;
 
-    setSubmitted(true);
-    dispatch(addToast({ message: "Arizangiz muvaffaqiyatli yuborildi! Tez orada bog'lanamiz.", type: 'success' }));
+      setSubmitted(true);
+      dispatch(addToast({ message: "Arizangiz muvaffaqiyatli yuborildi! Tez orada bog'lanamiz.", type: 'success' }));
 
-    await dispatch(
-      dispatchTelegramNotification({
-        eventKey: 'onApplication',
-        eventLabel: 'Yangi ariza',
-        variables: {
-          ota_ona: form.parentName,
-          telefon: form.phone,
-          bola: form.childName,
-          yosh: form.childAge,
-          guruh: selectedGroup?.name || 'Tanlanmagan',
-          izoh: form.note || '—',
-        },
-      })
-    );
+      await dispatch(
+        dispatchTelegramNotification({
+          eventKey: 'onApplication',
+          eventLabel: 'Yangi ariza',
+          variables: {
+            ota_ona: form.parentName,
+            telefon: form.phone,
+            bola: form.childName,
+            yosh: form.childAge,
+            guruh: selectedGroup?.name || 'Tanlanmagan',
+            izoh: form.note || '—',
+          },
+        })
+      );
 
-    setForm({
-      parentName: '',
-      phone: '',
-      childName: '',
-      childAge: '',
-      groupId: groups[0]?.id || '',
-      note: '',
-    });
+      setForm({
+        parentName: '',
+        phone: '',
+        childName: '',
+        childAge: '',
+        groupId: groups[0]?.id || '',
+        note: '',
+      });
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -703,9 +718,10 @@ export default function HomePage() {
                   type="submit"
                   className="btn btn-primary btn-lg"
                   style={{ width: '100%', marginTop: 22 }}
+                  disabled={submitting}
                 >
                   <Send size={18} />
-                  <span>Arizani yuborish</span>
+                  <span>{submitting ? 'Yuborilmoqda...' : 'Arizani yuborish'}</span>
                 </button>
               </form>
             </div>

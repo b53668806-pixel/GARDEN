@@ -10,6 +10,7 @@ import {
   Download,
   AlertTriangle,
   Package,
+  SlidersHorizontal,
 } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
@@ -17,14 +18,17 @@ import DataTable from '../../components/DataTable';
 import Modal from '../../components/Modal';
 import FormField from '../../components/FormField';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import { dispatchMutation } from '../../app/persistMiddleware';
 import {
   addWarehouseItem,
   updateWarehouseItem,
   deleteWarehouseItem,
   recordWarehouseIn,
   recordWarehouseOut,
+  adjustWarehouseStock,
 } from '../../features/warehouse/warehouseSlice';
 import { addExpense } from '../../features/expenses/expensesSlice';
+import { PAYMENT_METHODS, isCashDateClosed } from '../../features/cashbox/cashboxSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { exportToExcel } from '../../utils/excelExport';
@@ -41,11 +45,12 @@ const CATEGORIES = [
 const UNITS = ['kg', 'dona', 'litr', 'qop'];
 const OUT_REASONS = ['oshxonaga', 'tozalash uchun', 'bolalar uchun', 'yaroqsiz'];
 
-// Ombor (Sklad) sahifasi: mahsulotlar katalogi, kirim-chiqim harakatlari va avtomatik xarajat yozuvi
+// Ombor (Sklad) sahifasi: katalog, kirim-chiqim, inventarizatsiya tuzatish va xarajatlar bilan sinxronizatsiya
 export default function WarehousePage() {
   const dispatch = useDispatch();
   const items = useSelector((state) => state.warehouse.items);
   const movements = useSelector((state) => state.warehouse.movements);
+  const closings = useSelector((state) => state.cashbox.closings);
 
   const [tab, setTab] = useState('catalog');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -74,6 +79,7 @@ export default function WarehousePage() {
     unitPrice: '',
     date: dayjs().format('YYYY-MM-DD'),
     writeToExpense: true,
+    paymentMethod: 'Naqd',
   });
   const [inErrors, setInErrors] = useState({});
 
@@ -87,6 +93,17 @@ export default function WarehousePage() {
     date: dayjs().format('YYYY-MM-DD'),
   });
   const [outErrors, setOutErrors] = useState({});
+
+  // Inventarizatsiya / qoldiq tuzatish modali
+  const [adjustModalOpen, setAdjustModalOpen] = useState(false);
+  const [adjustForm, setAdjustForm] = useState({
+    itemId: '',
+    nextStock: '',
+    reason: 'Inventarizatsiya (qayta sanash)',
+    recipient: 'Omborchi',
+    date: dayjs().format('YYYY-MM-DD'),
+  });
+  const [adjustErrors, setAdjustErrors] = useState({});
 
   const itemMap = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const lowStockItems = items.filter((i) => i.currentStock <= i.minStock);
@@ -143,10 +160,22 @@ export default function WarehousePage() {
       return;
     }
     if (editingItem) {
-      dispatch(updateWarehouseItem({ ...itemForm, id: editingItem.id }));
-      dispatch(addToast({ message: 'Mahsulot yangilandi', type: 'success' }));
+      const saveRes = dispatchMutation(
+        dispatch,
+        updateWarehouseItem({
+          id: editingItem.id,
+          name: itemForm.name,
+          category: itemForm.category,
+          unit: itemForm.unit,
+          minStock: Number(itemForm.minStock),
+          avgPrice: Number(itemForm.avgPrice),
+        })
+      );
+      if (!saveRes.ok) return;
+      dispatch(addToast({ message: 'Mahsulot ma’lumotlari yangilandi', type: 'success' }));
     } else {
-      dispatch(addWarehouseItem(itemForm));
+      const saveRes = dispatchMutation(dispatch, addWarehouseItem(itemForm));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: "Yangi mahsulot qo'shildi", type: 'success' }));
     }
     setItemModalOpen(false);
@@ -162,6 +191,7 @@ export default function WarehousePage() {
       unitPrice: target?.avgPrice || '',
       date: dayjs().format('YYYY-MM-DD'),
       writeToExpense: true,
+      paymentMethod: 'Naqd',
     });
     setInErrors({});
     setInModalOpen(true);
@@ -174,7 +204,13 @@ export default function WarehousePage() {
       supplier: { required: true, requiredMessage: 'Yetkazib beruvchini kiriting' },
       quantity: { required: true, positive: true },
       unitPrice: { required: true, positive: true },
-      date: { required: true },
+      date: {
+        required: true,
+        custom: (val, values) =>
+          values.writeToExpense && isCashDateClosed(closings, val)
+            ? `${formatDate(val)} sanasi uchun kassa smenasi yopilgan`
+            : '',
+      },
     });
     if (Object.keys(errs).length > 0) {
       setInErrors(errs);
@@ -184,19 +220,32 @@ export default function WarehousePage() {
     const item = itemMap.get(inForm.itemId);
     const totalCost = Math.round(Number(inForm.quantity) * Number(inForm.unitPrice));
 
-    dispatch(recordWarehouseIn(inForm));
-
     if (inForm.writeToExpense) {
-      dispatch(
-        addExpense({
-          category: item?.category === 'Oziq-ovqat' ? 'oziq-ovqat' : 'jihozlar',
-          source: 'ombor',
-          amount: totalCost,
-          date: inForm.date,
-          note: `Ombor kirimi: ${item?.name} (${inForm.quantity} ${item?.unit}) — ${inForm.supplier}`,
-          receiptImage: '',
+      const movementId = `wm-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+      const expenseAction = addExpense({
+        category: item?.category === 'Oziq-ovqat' ? 'oziq-ovqat' : 'jihozlar',
+        source: 'ombor',
+        paymentMethod: inForm.paymentMethod || 'Naqd',
+        amount: totalCost,
+        date: inForm.date,
+        note: `Ombor kirimi: ${item?.name} (${inForm.quantity} ${item?.unit}) — ${inForm.supplier}`,
+        receiptImage: '',
+        warehouseMovementId: movementId,
+      });
+
+      const expRes = dispatchMutation(dispatch, expenseAction);
+      if (!expRes.ok) return;
+
+      const inRes = dispatchMutation(
+        dispatch,
+        recordWarehouseIn({
+          ...inForm,
+          id: movementId,
+          expenseId: expenseAction.payload.id,
         })
       );
+      if (!inRes.ok) return;
+
       dispatch(
         addToast({
           message: "Ombor kirimi saqlandi va Chiqimlar + Kassaga xarajat yozildi",
@@ -204,6 +253,8 @@ export default function WarehousePage() {
         })
       );
     } else {
+      const inRes = dispatchMutation(dispatch, recordWarehouseIn(inForm));
+      if (!inRes.ok) return;
       dispatch(addToast({ message: 'Ombor kirimi saqlandi', type: 'success' }));
     }
 
@@ -243,9 +294,49 @@ export default function WarehousePage() {
       return;
     }
 
-    dispatch(recordWarehouseOut(outForm));
+    const outRes = dispatchMutation(dispatch, recordWarehouseOut(outForm));
+    if (!outRes.ok) return;
     dispatch(addToast({ message: 'Ombor chiqimi bajarildi va qoldiq yangilandi', type: 'success' }));
     setOutModalOpen(false);
+  };
+
+  const openAdjustModal = (item) => {
+    setAdjustForm({
+      itemId: item.id,
+      nextStock: item.currentStock,
+      reason: 'Inventarizatsiya (qayta sanash)',
+      recipient: 'Omborchi',
+      date: dayjs().format('YYYY-MM-DD'),
+    });
+    setAdjustErrors({});
+    setAdjustModalOpen(true);
+  };
+
+  const handleRecordAdjust = (e) => {
+    e.preventDefault();
+    const targetItem = itemMap.get(adjustForm.itemId);
+    const errs = validateForm(adjustForm, {
+      itemId: { required: true },
+      nextStock: {
+        required: true,
+        min: 0,
+        custom: (val) =>
+          targetItem && Number(val) === Number(targetItem.currentStock)
+            ? 'Yangi qoldiq joriy qoldiqdan farq qilishi kerak'
+            : '',
+      },
+      reason: { required: true, requiredMessage: 'Tuzatish sababini kiriting' },
+      date: { required: true },
+    });
+    if (Object.keys(errs).length > 0) {
+      setAdjustErrors(errs);
+      return;
+    }
+
+    const res = dispatchMutation(dispatch, adjustWarehouseStock(adjustForm));
+    if (!res.ok) return;
+    dispatch(addToast({ message: 'Qoldiq tuzatildi va harakatlar tarixiga yozildi', type: 'success' }));
+    setAdjustModalOpen(false);
   };
 
   const handleExport = () => {
@@ -253,10 +344,11 @@ export default function WarehousePage() {
       '№': idx + 1,
       Mahsulot: i.name,
       Kategoriya: i.category,
-      Qoldiq: `${i.currentStock} ${i.unit}`,
-      'Min chegara': `${i.minStock} ${i.unit}`,
-      "O'rtacha narx": formatCurrency(i.avgPrice),
-      'Umumiy qiymat': formatCurrency(i.currentStock * i.avgPrice),
+      Qoldiq: Number(i.currentStock) || 0,
+      Birlik: i.unit,
+      'Min chegara': Number(i.minStock) || 0,
+      "O'rtacha narx (so'm)": Number(i.avgPrice) || 0,
+      "Umumiy qiymat (so'm)": Number(i.currentStock * i.avgPrice) || 0,
     }));
     if (exportToExcel(rows, 'Ombor_qoldiqlari', 'Ombor')) {
       dispatch(addToast({ message: "Ombor ma'lumotlari Excelga yuklandi", type: 'success' }));
@@ -327,6 +419,14 @@ export default function WarehousePage() {
           </button>
           <button
             type="button"
+            className="btn btn-info btn-sm"
+            title="Inventarizatsiya / Qoldiq tuzatish"
+            onClick={() => openAdjustModal(row)}
+          >
+            <SlidersHorizontal size={14} />
+          </button>
+          <button
+            type="button"
             className="btn btn-secondary btn-sm"
             title="Tahrirlash"
             onClick={() => openItemModal(row)}
@@ -356,8 +456,16 @@ export default function WarehousePage() {
       key: 'type',
       label: 'Harakat',
       render: (row) => (
-        <span className={`badge ${row.type === 'kirim' ? 'badge-green' : 'badge-yellow'}`}>
-          {row.type === 'kirim' ? 'Kirim' : 'Chiqim'}
+        <span
+          className={`badge ${
+            row.type === 'kirim'
+              ? 'badge-green'
+              : row.type === 'tuzatish'
+              ? 'badge-blue'
+              : 'badge-yellow'
+          }`}
+        >
+          {row.type === 'kirim' ? 'Kirim' : row.type === 'tuzatish' ? 'Tuzatish' : 'Chiqim'}
         </span>
       ),
     },
@@ -369,12 +477,22 @@ export default function WarehousePage() {
     {
       key: 'quantity',
       label: 'Miqdor',
-      render: (row) => (
-        <strong>
-          {row.type === 'kirim' ? '+' : '-'}
-          {row.quantity} {row.unit}
-        </strong>
-      ),
+      render: (row) => {
+        const prefix =
+          row.type === 'kirim'
+            ? '+'
+            : row.type === 'tuzatish'
+            ? row.quantity > 0
+              ? '+'
+              : ''
+            : '-';
+        return (
+          <strong>
+            {prefix}
+            {row.quantity} {row.unit}
+          </strong>
+        );
+      },
     },
     {
       key: 'totalCost',
@@ -388,17 +506,19 @@ export default function WarehousePage() {
         <span style={{ color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
           {row.type === 'kirim'
             ? `Yetkazuvchi: ${row.supplier}`
-            : `Sabab: ${row.reason} • Oldi: ${row.recipient}`}
+            : `Sabab: ${row.reason} • Mas'ul: ${row.recipient}`}
         </span>
       ),
     },
   ];
 
+  const adjustingItem = itemMap.get(adjustForm.itemId);
+
   return (
     <div>
       <PageHeader
         title="Ombor (Sklad)"
-        subtitle="Mahsulotlar katalogi, kirim-chiqim nazorati va qoldiq ogohlantirishlari"
+        subtitle="Mahsulotlar katalogi, kirim-chiqim, inventarizatsiya va qoldiq ogohlantirishlari"
         actions={
           <>
             <button type="button" className="btn btn-secondary" onClick={handleExport}>
@@ -513,7 +633,7 @@ export default function WarehousePage() {
           </>
         }
       >
-        <form id="wh-item-form" onSubmit={handleSaveItem} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form id="wh-item-form" onSubmit={handleSaveItem} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <FormField label="Mahsulot nomi" required error={itemErrors.name}>
             <input
               type="text"
@@ -545,12 +665,20 @@ export default function WarehousePage() {
                 ))}
               </select>
             </FormField>
-            <FormField label="Joriy qoldiq">
+            <FormField
+              label="Joriy qoldiq"
+              hint={
+                editingItem
+                  ? "Qoldiqni o'zgartirish uchun Kirim, Chiqim yoki Tuzatish tugmasidan foydalaning"
+                  : undefined
+              }
+            >
               <input
                 type="number"
                 min="0"
-                step="0.5"
+                step="any"
                 className="form-control"
+                disabled={Boolean(editingItem)}
                 value={itemForm.currentStock}
                 onChange={(e) => setItemForm({ ...itemForm, currentStock: Number(e.target.value) })}
               />
@@ -559,6 +687,7 @@ export default function WarehousePage() {
               <input
                 type="number"
                 min="0"
+                step="any"
                 className="form-control"
                 value={itemForm.minStock}
                 onChange={(e) => setItemForm({ ...itemForm, minStock: Number(e.target.value) })}
@@ -569,7 +698,7 @@ export default function WarehousePage() {
             <input
               type="number"
               min="0"
-              step="500"
+              step="any"
               className="form-control"
               value={itemForm.avgPrice}
               onChange={(e) => setItemForm({ ...itemForm, avgPrice: Number(e.target.value) })}
@@ -594,7 +723,7 @@ export default function WarehousePage() {
           </>
         }
       >
-        <form id="wh-in-form" onSubmit={handleRecordIn} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form id="wh-in-form" onSubmit={handleRecordIn} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <FormField label="Mahsulot" required error={inErrors.itemId}>
             <select
               className="form-control"
@@ -624,8 +753,8 @@ export default function WarehousePage() {
             <FormField label="Miqdor" required error={inErrors.quantity}>
               <input
                 type="number"
-                min="0.1"
-                step="0.1"
+                min="0.01"
+                step="any"
                 className="form-control"
                 value={inForm.quantity}
                 onChange={(e) => setInForm({ ...inForm, quantity: e.target.value })}
@@ -634,21 +763,37 @@ export default function WarehousePage() {
             <FormField label="Birlik narxi (so'm)" required error={inErrors.unitPrice}>
               <input
                 type="number"
-                min="100"
+                min="1"
+                step="any"
                 className="form-control"
                 value={inForm.unitPrice}
                 onChange={(e) => setInForm({ ...inForm, unitPrice: e.target.value })}
               />
             </FormField>
           </div>
-          <FormField label="Sana" required error={inErrors.date}>
-            <input
-              type="date"
-              className="form-control"
-              value={inForm.date}
-              onChange={(e) => setInForm({ ...inForm, date: e.target.value })}
-            />
-          </FormField>
+          <div className="form-grid">
+            <FormField label="Sana" required error={inErrors.date}>
+              <input
+                type="date"
+                className={`form-control ${inErrors.date ? 'form-control-error' : ''}`}
+                value={inForm.date}
+                onChange={(e) => setInForm({ ...inForm, date: e.target.value })}
+              />
+            </FormField>
+            {inForm.writeToExpense && (
+              <FormField label="To'lov usuli">
+                <select
+                  className="form-control"
+                  value={inForm.paymentMethod}
+                  onChange={(e) => setInForm({ ...inForm, paymentMethod: e.target.value })}
+                >
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </FormField>
+            )}
+          </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontWeight: 700, fontSize: '0.9rem' }}>
             <input
               type="checkbox"
@@ -681,7 +826,7 @@ export default function WarehousePage() {
           </>
         }
       >
-        <form id="wh-out-form" onSubmit={handleRecordOut} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form id="wh-out-form" onSubmit={handleRecordOut} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <FormField label="Mahsulot" required error={outErrors.itemId}>
             <select
               className="form-control"
@@ -710,8 +855,8 @@ export default function WarehousePage() {
             <FormField label="Miqdor" required error={outErrors.quantity}>
               <input
                 type="number"
-                min="0.1"
-                step="0.1"
+                min="0.01"
+                step="any"
                 className="form-control"
                 value={outForm.quantity}
                 onChange={(e) => setOutForm({ ...outForm, quantity: e.target.value })}
@@ -740,14 +885,77 @@ export default function WarehousePage() {
         </form>
       </Modal>
 
+      {/* Inventarizatsiya / Qoldiq tuzatish modali */}
+      <Modal
+        isOpen={adjustModalOpen}
+        onClose={() => setAdjustModalOpen(false)}
+        title={`Qoldiqni tuzatish — ${adjustingItem?.name || ''}`}
+        subtitle="Barcha o'zgarishlar Harakatlar tarixiga 'Tuzatish' sifatida yoziladi"
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setAdjustModalOpen(false)}>
+              Bekor qilish
+            </button>
+            <button type="submit" form="wh-adjust-form" className="btn btn-primary">
+              Tuzatishni saqlash
+            </button>
+          </>
+        }
+      >
+        <form id="wh-adjust-form" onSubmit={handleRecordAdjust} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ padding: 12, borderRadius: 12, backgroundColor: 'var(--bg-elevated)', fontSize: '0.88rem' }}>
+            Joriy qoldiq: <strong>{adjustingItem?.currentStock ?? 0} {adjustingItem?.unit}</strong>
+          </div>
+          <FormField label={`Haqiqiy qoldiq (${adjustingItem?.unit || ''})`} required error={adjustErrors.nextStock}>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              className={`form-control ${adjustErrors.nextStock ? 'form-control-error' : ''}`}
+              value={adjustForm.nextStock}
+              onChange={(e) => setAdjustForm({ ...adjustForm, nextStock: e.target.value })}
+            />
+          </FormField>
+          <FormField label="Sabab" required error={adjustErrors.reason}>
+            <input
+              type="text"
+              className={`form-control ${adjustErrors.reason ? 'form-control-error' : ''}`}
+              value={adjustForm.reason}
+              onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
+            />
+          </FormField>
+          <div className="form-grid">
+            <FormField label="Mas'ul xodim">
+              <input
+                type="text"
+                className="form-control"
+                value={adjustForm.recipient}
+                onChange={(e) => setAdjustForm({ ...adjustForm, recipient: e.target.value })}
+              />
+            </FormField>
+            <FormField label="Sana" required error={adjustErrors.date}>
+              <input
+                type="date"
+                className="form-control"
+                value={adjustForm.date}
+                onChange={(e) => setAdjustForm({ ...adjustForm, date: e.target.value })}
+              />
+            </FormField>
+          </div>
+        </form>
+      </Modal>
+
       <ConfirmDialog
         isOpen={Boolean(deletingItem)}
         onClose={() => setDeletingItem(null)}
         title="Mahsulotni o'chirish"
         message={`"${deletingItem?.name}" ombordan o'chirilsinmi?`}
         onConfirm={() => {
-          dispatch(deleteWarehouseItem(deletingItem.id));
-          dispatch(addToast({ message: "Mahsulot o'chirildi", type: 'info' }));
+          const res = dispatchMutation(dispatch, deleteWarehouseItem(deletingItem.id));
+          if (res.ok) {
+            dispatch(addToast({ message: "Mahsulot o'chirildi", type: 'info' }));
+          }
         }}
       />
     </div>

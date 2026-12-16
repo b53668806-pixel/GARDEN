@@ -4,9 +4,12 @@ import dayjs from 'dayjs';
 import { Upload } from 'lucide-react';
 import Modal from '../../components/Modal';
 import FormField from '../../components/FormField';
+import { dispatchMutation } from '../../app/persistMiddleware';
+import StoredImage from '../../components/StoredImage';
 import { addChild, updateChild } from '../../features/children/childrenSlice';
 import { addToast } from '../../features/ui/uiSlice';
-import { formatCurrency, formatPhoneInput, readImageAsDataUrl } from '../../utils/formatters';
+import { formatCurrency, formatPhoneInput } from '../../utils/formatters';
+import { saveUploadedImage } from '../../utils/imageStore';
 import { validateForm } from '../../utils/validators';
 
 // Bola qo'shish va tahrirlash uchun umumiy modal komponenti
@@ -39,6 +42,7 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
     enrolledDate: dayjs().format('YYYY-MM-DD'),
     monthlyFee: getGroupDefaultFee(targetGroupId),
     discountPercent: 0,
+    tariffEffectiveFrom: dayjs().format('YYYY-MM'),
   });
 
   const [form, setForm] = useState(() => buildInitialForm());
@@ -47,7 +51,11 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
   useEffect(() => {
     if (!isOpen) return;
     if (editingChild) {
-      setForm({ ...buildInitialForm(editingChild.groupId), ...editingChild });
+      setForm({
+        ...buildInitialForm(editingChild.groupId),
+        ...editingChild,
+        tariffEffectiveFrom: dayjs().format('YYYY-MM'),
+      });
     } else if (draftData) {
       const targetGroupId = draftData.groupId || groups[0]?.id || '';
       setForm({ ...buildInitialForm(targetGroupId), ...draftData });
@@ -58,6 +66,12 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editingChild, draftData]);
 
+  const tariffChanged = Boolean(
+    editingChild &&
+      (Number(form.monthlyFee) !== Number(editingChild.monthlyFee) ||
+        Number(form.discountPercent) !== Number(editingChild.discountPercent))
+  );
+
   const effectiveFee = Math.round(
     (Number(form.monthlyFee) || 0) * (1 - Math.min(100, Math.max(0, Number(form.discountPercent) || 0)) / 100)
   );
@@ -65,12 +79,13 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
   const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    try {
-      const dataUrl = await readImageAsDataUrl(file, 360);
-      setForm((prev) => ({ ...prev, photo: dataUrl }));
-    } catch {
-      dispatch(addToast({ message: "Rasmni yuklab bo'lmadi", type: 'error' }));
+    const res = await saveUploadedImage(file, 360);
+    if (res.ok) {
+      setForm((prev) => ({ ...prev, photo: res.ref }));
+    } else {
+      dispatch(addToast({ message: res.error || "Rasmni yuklab bo'lmadi", type: 'error' }));
     }
+    e.target.value = '';
   };
 
   const handleSubmit = (e) => {
@@ -99,10 +114,12 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
     };
 
     if (editingChild) {
-      dispatch(updateChild({ ...payload, id: editingChild.id }));
+      const saveRes = dispatchMutation(dispatch, updateChild({ ...payload, id: editingChild.id }));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: "Bola ma'lumotlari yangilandi", type: 'success' }));
     } else {
-      dispatch(addChild(payload));
+      const saveRes = dispatchMutation(dispatch, addChild(payload));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: "Yangi bola muvaffaqiyatli qo'shildi", type: 'success' }));
     }
     onClose();
@@ -222,8 +239,8 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
           <FormField label="Oylik to'lov summasi (so'm)" required error={errors.monthlyFee}>
             <input
               type="number"
-              min="0"
-              step="50000"
+              min="1"
+              step="any"
               className={`form-control ${errors.monthlyFee ? 'form-control-error' : ''}`}
               value={form.monthlyFee}
               onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })}
@@ -239,11 +256,26 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
               type="number"
               min="0"
               max="100"
+              step="any"
               className={`form-control ${errors.discountPercent ? 'form-control-error' : ''}`}
               value={form.discountPercent}
               onChange={(e) => setForm({ ...form, discountPercent: e.target.value })}
             />
           </FormField>
+
+          {tariffChanged && (
+            <FormField
+              label="Yangi tarif kuchga kirish oyi"
+              hint="O'tgan oylar eski tarifda qoladi, faqat tanlangan oydan boshlab yangi tarif qo'llanadi"
+            >
+              <input
+                type="month"
+                className="form-control"
+                value={form.tariffEffectiveFrom || dayjs().format('YYYY-MM')}
+                onChange={(e) => setForm({ ...form, tariffEffectiveFrom: e.target.value })}
+              />
+            </FormField>
+          )}
         </div>
 
         <FormField label="Yashash manzili">
@@ -275,7 +307,7 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
                 <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
               </label>
               {form.photo && (
-                <img
+                <StoredImage
                   src={form.photo}
                   alt="Bola rasmi"
                   style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'cover' }}

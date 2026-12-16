@@ -14,10 +14,13 @@ const uiSlice = createSlice({
   reducers: {
     toggleTheme(state) {
       const next = state.theme === 'dark' ? 'light' : 'dark';
-      state.theme = applyTheme(next, true);
+      state.theme = applyTheme(next, true, true);
     },
     setTheme(state, action) {
-      state.theme = applyTheme(action.payload, true);
+      state.theme = applyTheme(action.payload, true, true);
+    },
+    syncThemeFromStorage(state, action) {
+      state.theme = applyTheme(action.payload, false, false);
     },
     addToast(state, action) {
       const { message, type = 'success' } = action.payload;
@@ -42,6 +45,7 @@ const uiSlice = createSlice({
 export const {
   toggleTheme,
   setTheme,
+  syncThemeFromStorage,
   addToast,
   removeToast,
   setChildDraftFromApplication,

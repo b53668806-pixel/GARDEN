@@ -1,10 +1,26 @@
-// LocalStorage bilan xavfsiz ishlash yordamchilari
+// LocalStorage bilan xavfsiz ishlash, kvota xatosini aniqlash va bo'limlar bo'yicha saqlash yordamchilari
 
 export const STORAGE_KEYS = {
-  STATE: 'gardenkids_app_state_v1',
+  STATE: 'gardenkids_app_state_v1', // Eski monolit kalit (migratsiya uchun)
+  SLICE_PREFIX: 'gardenkids_slice_v2_',
   THEME: 'gardenkids_theme',
-  AUTH: 'gardenkids_admin_session',
+  AUTH: 'gardenkids_admin_session', // Eski xavfli kalit (tozalash uchun)
 };
+
+export function getSliceStorageKey(sliceName) {
+  return `${STORAGE_KEYS.SLICE_PREFIX}${sliceName}`;
+}
+
+export function isQuotaExceededError(err) {
+  if (!err) return false;
+  return (
+    err.name === 'QuotaExceededError' ||
+    err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    err.code === 22 ||
+    err.code === 1014 ||
+    /quota/i.test(String(err.message || ''))
+  );
+}
 
 export function loadFromStorage(key, fallback = null) {
   try {
@@ -19,9 +35,25 @@ export function loadFromStorage(key, fallback = null) {
 export function saveToStorage(key, value) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Agar xotira to'lgan bo'lsa dastur to'xtab qolmasligi uchun jim o'tkazib yuboriladi
+    return { ok: true, isQuotaError: false, error: '' };
+  } catch (err) {
+    const quota = isQuotaExceededError(err);
+    return {
+      ok: false,
+      isQuotaError: quota,
+      error: quota
+        ? "Brauzer xotirasi (localStorage) to'lgan! Ma'lumot saqlanmadi. Eski yozuvlar yoki rasmlarni tozalang."
+        : "Ma'lumotni brauzer xotirasiga saqlab bo'lmadi.",
+    };
   }
+}
+
+export function loadSliceFromStorage(sliceName, fallback = null) {
+  return loadFromStorage(getSliceStorageKey(sliceName), fallback);
+}
+
+export function saveSliceToStorage(sliceName, value) {
+  return saveToStorage(getSliceStorageKey(sliceName), value);
 }
 
 export function removeFromStorage(key) {
@@ -45,7 +77,7 @@ export function getInitialTheme() {
 
 let themeTimer = null;
 
-export function applyTheme(theme, animate = false) {
+export function applyTheme(theme, animate = false, persist = true) {
   const mode = theme === 'light' ? 'light' : 'dark';
   const root = document.documentElement;
 
@@ -59,10 +91,12 @@ export function applyTheme(theme, animate = false) {
   }
 
   root.setAttribute('data-theme', mode);
-  try {
-    window.localStorage.setItem(STORAGE_KEYS.THEME, mode);
-  } catch {
-    // E'tiborsiz qoldirish
+  if (persist) {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.THEME, mode);
+    } catch {
+      // E'tiborsiz qoldirish
+    }
   }
   return mode;
 }

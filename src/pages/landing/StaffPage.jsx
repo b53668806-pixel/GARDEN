@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { Phone, Briefcase, Users } from 'lucide-react';
 import ScrollReveal from '../../components/ScrollReveal';
 import EmptyState from '../../components/EmptyState';
+import StoredImage from '../../components/StoredImage';
 import { calculateExperience, getFallbackAvatar } from '../../utils/formatters';
 
 const ROLE_LABELS = {
@@ -44,12 +45,10 @@ export default function StaffPage() {
             {visibleStaff.map((person, idx) => (
               <ScrollReveal key={person.id} delay={idx * 70}>
                 <div className="card card-hover" style={{ overflow: 'hidden', height: '100%', display: 'flex', flexDirection: 'column' }}>
-                  <img
-                    src={person.photo || getFallbackAvatar(person.fullName)}
+                  <StoredImage
+                    src={person.photo}
+                    fallback={getFallbackAvatar(person.fullName)}
                     alt={person.fullName}
-                    onError={(e) => {
-                      e.currentTarget.src = getFallbackAvatar(person.fullName);
-                    }}
                     style={{ width: '100%', height: 260, objectFit: 'cover' }}
                   />
                   <div style={{ padding: 22, flex: 1, display: 'flex', flexDirection: 'column' }}>

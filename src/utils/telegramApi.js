@@ -1,4 +1,5 @@
 // Telegram Bot API bilan ishlash uchun yordamchi funksiyalar (matn va rasm yuborish)
+import { isIdbImageRef, resolveImageBlob, resolveImageUrl } from './imageStore';
 
 // Shablondagi o'zgaruvchilarni haqiqiy qiymatlarga almashtirish
 export function formatTelegramTemplate(template, variables = {}) {
@@ -94,10 +95,20 @@ export async function sendTelegramPhoto({ token, chatId, photo, caption }) {
 
   try {
     let response;
-    if (cleanPhoto.startsWith('data:image/')) {
+    if (cleanPhoto.startsWith('data:image/') || isIdbImageRef(cleanPhoto)) {
+      const blob = isIdbImageRef(cleanPhoto)
+        ? await resolveImageBlob(cleanPhoto)
+        : dataUrlToBlob(cleanPhoto);
+      if (!blob) {
+        return {
+          ok: false,
+          skipped: false,
+          error: "Yuborish uchun saqlangan rasm topilmadi",
+        };
+      }
       const formData = new FormData();
       formData.append('chat_id', cleanChatId);
-      formData.append('photo', dataUrlToBlob(cleanPhoto), 'gardenkids-rasm.jpg');
+      formData.append('photo', blob, 'gardenkids-rasm.jpg');
       if (safeCaption) {
         formData.append('caption', safeCaption);
         formData.append('parse_mode', 'HTML');
@@ -237,7 +248,11 @@ export async function setTelegramBotProfilePhoto({ token, photoSource }) {
   }
 
   try {
-    const jpegBlob = await imageSourceToJpegBlob(cleanSrc, 640);
+    const resolvedSrc = isIdbImageRef(cleanSrc) ? await resolveImageUrl(cleanSrc) : cleanSrc;
+    if (!resolvedSrc) {
+      return { ok: false, error: 'Tanlangan rasm topilmadi' };
+    }
+    const jpegBlob = await imageSourceToJpegBlob(resolvedSrc, 640);
     const formData = new FormData();
     formData.append(
       'photo',

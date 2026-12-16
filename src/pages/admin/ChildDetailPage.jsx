@@ -15,10 +15,11 @@ import {
   Printer,
 } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
+import StoredImage from '../../components/StoredImage';
 import ChildFormModal from './ChildFormModal';
 import PaymentFormModal from './PaymentFormModal';
 import PrintReceiptModal from '../../components/PrintReceiptModal';
-import { calculateChildLedger } from '../../utils/finance';
+import { calculateChildLedger, isChildArchived } from '../../utils/finance';
 import {
   calculateAge,
   formatCurrency,
@@ -124,8 +125,9 @@ export default function ChildDetailPage() {
       <div className="card" style={{ padding: 24, marginBottom: 20 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 22, alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 20 }}>
-            <img
-              src={child.photo || getFallbackAvatar(child.fullName)}
+            <StoredImage
+              src={child.photo}
+              fallback={getFallbackAvatar(child.fullName)}
               alt={child.fullName}
               style={{ width: 92, height: 92, borderRadius: 22, objectFit: 'cover' }}
             />
@@ -134,6 +136,7 @@ export default function ChildDetailPage() {
                 <h1 style={{ fontSize: '1.55rem', fontWeight: 900 }}>{child.fullName}</h1>
                 <span className="badge badge-blue">{group?.name || 'Guruhsiz'}</span>
                 <span className="badge badge-neutral">{calculateAge(child.birthDate)} yosh</span>
+                {isChildArchived(child) && <span className="badge badge-red">Arxivda</span>}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 10, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                 <span>Ota-ona: <strong>{child.parentName}</strong></span>
@@ -372,7 +375,14 @@ export default function ChildDetailPage() {
               <tbody>
                 {ledger.monthBreakdown.map((m) => (
                   <tr key={m.monthKey}>
-                    <td><strong>{m.label}</strong></td>
+                    <td>
+                      <strong>{m.label}</strong>
+                      {m.isProrated && (
+                        <span className="badge badge-blue" style={{ marginLeft: 8, fontSize: '0.7rem' }}>
+                          Proportsional
+                        </span>
+                      )}
+                    </td>
                     <td>{formatCurrency(m.expected)}</td>
                     <td style={{ color: 'var(--accent-green)', fontWeight: 700 }}>{formatCurrency(m.paid)}</td>
                     <td style={{ color: m.debt > 0 ? 'var(--accent-red)' : 'var(--text-muted)', fontWeight: 800 }}>

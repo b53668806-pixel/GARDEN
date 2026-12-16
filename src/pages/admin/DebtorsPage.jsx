@@ -32,6 +32,7 @@ export default function DebtorsPage() {
       id: d.child.id,
       child: d.child,
       childName: d.child.fullName,
+      isArchived: d.isArchived,
       groupName: d.groupName,
       parentName: d.child.parentName,
       parentPhone: d.child.parentPhone,
@@ -71,11 +72,12 @@ export default function DebtorsPage() {
     const rows = filteredDebtors.map((d, i) => ({
       '№': i + 1,
       Bola: d.childName,
+      Holat: d.isArchived ? 'Arxiv' : 'Faol',
       Guruh: d.groupName,
       'Ota-ona': d.parentName,
       Telefon: d.parentPhone,
       'Qarz oylari': d.monthsText,
-      'Jami qarz': formatCurrency(d.totalDebt),
+      "Jami qarz (so'm)": Number(d.totalDebt) || 0,
     }));
     if (exportToExcel(rows, 'Qarzdorlar_royxati', 'Qarzdorlar')) {
       dispatch(addToast({ message: "Qarzdorlar ro'yxati Excelga yuklandi", type: 'success' }));
@@ -88,7 +90,10 @@ export default function DebtorsPage() {
       label: 'Bola',
       render: (row) => (
         <div>
-          <div style={{ fontWeight: 800 }}>{row.childName}</div>
+          <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span>{row.childName}</span>
+            {row.isArchived && <span className="badge badge-neutral">Arxiv</span>}
+          </div>
           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
             {row.parentName} • {row.parentPhone}
           </div>

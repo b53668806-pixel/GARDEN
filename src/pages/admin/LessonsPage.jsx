@@ -6,6 +6,7 @@ import Modal from '../../components/Modal';
 import FormField from '../../components/FormField';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import EmptyState from '../../components/EmptyState';
+import { dispatchMutation } from '../../app/persistMiddleware';
 import { addLesson, updateLesson, deleteLesson } from '../../features/lessons/lessonsSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { UZ_WEEKDAYS } from '../../utils/formatters';
@@ -73,10 +74,12 @@ export default function LessonsPage() {
     }
 
     if (editingLesson) {
-      dispatch(updateLesson({ ...form, id: editingLesson.id }));
+      const saveRes = dispatchMutation(dispatch, updateLesson({ ...form, id: editingLesson.id }));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: "Mashg'ulot yangilandi", type: 'success' }));
     } else {
-      dispatch(addLesson(form));
+      const saveRes = dispatchMutation(dispatch, addLesson(form));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: "Yangi mashg'ulot qo'shildi", type: 'success' }));
     }
     setModalOpen(false);
@@ -258,8 +261,10 @@ export default function LessonsPage() {
         title="Mashg'ulotni o'chirish"
         message={`"${deletingLesson?.title}" mashg'uloti jadvaldan o'chirilsinmi?`}
         onConfirm={() => {
-          dispatch(deleteLesson(deletingLesson.id));
-          dispatch(addToast({ message: "Mashg'ulot o'chirildi", type: 'info' }));
+          const res = dispatchMutation(dispatch, deleteLesson(deletingLesson.id));
+          if (res.ok) {
+            dispatch(addToast({ message: "Mashg'ulot o'chirildi", type: 'info' }));
+          }
         }}
       />
     </div>

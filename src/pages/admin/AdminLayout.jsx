@@ -31,6 +31,7 @@ import {
 import BrandLogo from '../../components/BrandLogo';
 import ThemeToggle from '../../components/ThemeToggle';
 import { logoutAdmin } from '../../features/auth/authSlice';
+import { isChildArchived } from '../../utils/finance';
 import './admin.css';
 
 // Admin panel asosiy qobig'i: yig'iladigan yon menyu, yuqori qidiruv va profil
@@ -89,7 +90,7 @@ export default function AdminLayout() {
     if (!q) return [];
     const results = [];
     children
-      .filter((c) => c.fullName.toLowerCase().includes(q) || c.parentPhone.includes(q))
+      .filter((c) => !isChildArchived(c) && (c.fullName.toLowerCase().includes(q) || c.parentPhone.includes(q)))
       .slice(0, 4)
       .forEach((c) => {
         results.push({ id: c.id, label: c.fullName, type: 'Bola', path: `/admin/children/${c.id}` });

@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Save, RotateCcw } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import FormField from '../../components/FormField';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import { dispatchMutation } from '../../app/persistMiddleware';
 import { updateSettings } from '../../features/settings/settingsSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { RESET_DEMO_DATA } from '../../app/store';
@@ -19,6 +20,13 @@ export default function SettingsPage() {
   });
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
+  useEffect(() => {
+    setForm({
+      ...settings,
+      pricingPlans: JSON.parse(JSON.stringify(settings.pricingPlans || [])),
+    });
+  }, [settings]);
+
   const handlePlanChange = (idx, field, value) => {
     setForm((prev) => {
       const next = [...prev.pricingPlans];
@@ -29,7 +37,8 @@ export default function SettingsPage() {
 
   const handleSave = (e) => {
     e.preventDefault();
-    dispatch(updateSettings(form));
+    const res = dispatchMutation(dispatch, updateSettings(form));
+    if (!res.ok) return;
     dispatch(addToast({ message: 'Sozlamalar saqlandi va landing sahifada yangilandi', type: 'success' }));
   };
 
@@ -205,8 +214,10 @@ export default function SettingsPage() {
         message="Barcha kiritilgan o'zgarishlar tozalanib, boshlang'ich demo ma'lumotlar tiklanadi. Davom etasizmi?"
         confirmText="Ha, tiklash"
         onConfirm={() => {
-          dispatch({ type: RESET_DEMO_DATA });
-          dispatch(addToast({ message: "Boshlang'ich demo ma'lumotlar tiklandi", type: 'info' }));
+          const res = dispatchMutation(dispatch, { type: RESET_DEMO_DATA });
+          if (res.ok) {
+            dispatch(addToast({ message: "Boshlang'ich demo ma'lumotlar tiklandi", type: 'info' }));
+          }
         }}
       />
     </div>

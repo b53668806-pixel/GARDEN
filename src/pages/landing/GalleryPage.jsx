@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { ChevronLeft, ChevronRight, X, Image as ImageIcon } from 'lucide-react';
 import ScrollReveal from '../../components/ScrollReveal';
 import EmptyState from '../../components/EmptyState';
+import StoredImage from '../../components/StoredImage';
 import { getFallbackAvatar } from '../../utils/formatters';
 
 // Galereya sahifasi: admin paneldan boshqariladigan rasmlar va katta ko'rinish (Lightbox)
@@ -81,12 +82,10 @@ export default function GalleryPage() {
                 className="gallery-card"
                 onClick={() => setLightboxIndex(idx)}
               >
-                <img
+                <StoredImage
                   src={item.url}
+                  fallback={getFallbackAvatar(item.title)}
                   alt={item.title}
-                  onError={(e) => {
-                    e.currentTarget.src = getFallbackAvatar(item.title);
-                  }}
                 />
                 <div style={{ padding: 16 }}>
                   <span className="badge badge-blue" style={{ marginBottom: 8 }}>{item.category}</span>
@@ -141,12 +140,10 @@ export default function GalleryPage() {
             </div>
 
             <div style={{ position: 'relative' }}>
-              <img
+              <StoredImage
                 src={activeItem.url}
+                fallback={getFallbackAvatar(activeItem.title)}
                 alt={activeItem.title}
-                onError={(e) => {
-                  e.currentTarget.src = getFallbackAvatar(activeItem.title);
-                }}
                 style={{
                   width: '100%',
                   maxHeight: '68vh',

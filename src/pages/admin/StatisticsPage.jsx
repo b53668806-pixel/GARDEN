@@ -20,7 +20,7 @@ import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import { TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
 import { formatCurrency, UZ_MONTHS } from '../../utils/formatters';
-import { getAllDebtors } from '../../utils/finance';
+import { getAllDebtors, isChildArchived } from '../../utils/finance';
 
 const CHART_COLORS = ['#FFC145', '#5BC0FF', '#4ADE80', '#A78BFA', '#F87171'];
 
@@ -28,7 +28,8 @@ const CHART_COLORS = ['#FFC145', '#5BC0FF', '#4ADE80', '#A78BFA', '#F87171'];
 export default function StatisticsPage() {
   const [period, setPeriod] = useState('quarter'); // 'month' | 'quarter' | 'year'
 
-  const children = useSelector((state) => state.children.items);
+  const allChildren = useSelector((state) => state.children.items);
+  const children = useMemo(() => allChildren.filter((c) => !isChildArchived(c)), [allChildren]);
   const groups = useSelector((state) => state.groups.items);
   const payments = useSelector((state) => state.payments.items);
   const expenses = useSelector((state) => state.expenses.items);
@@ -107,7 +108,7 @@ export default function StatisticsPage() {
 
   // Eng ko'p qarzdor guruhlar
   const debtorGroupsData = useMemo(() => {
-    const debtors = getAllDebtors(children, groups, payments);
+    const debtors = getAllDebtors(allChildren, groups, payments);
     return groups.map((g) => {
       const sum = debtors
         .filter((d) => d.child.groupId === g.id)

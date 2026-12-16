@@ -27,12 +27,13 @@ import {
 import StatCard from '../../components/StatCard';
 import PageHeader from '../../components/PageHeader';
 import { formatCurrency, formatDate, formatMonth, UZ_MONTHS } from '../../utils/formatters';
-import { getAllDebtors } from '../../utils/finance';
+import { getAllDebtors, isChildArchived } from '../../utils/finance';
 
 // Admin bosh sahifa: asosiy ko'rsatkichlar, ogohlantirishlar, grafiklar va so'nggi yozuvlar
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const children = useSelector((state) => state.children.items);
+  const allChildren = useSelector((state) => state.children.items);
+  const children = useMemo(() => allChildren.filter((c) => !isChildArchived(c)), [allChildren]);
   const payments = useSelector((state) => state.payments.items);
   const expenses = useSelector((state) => state.expenses.items);
   const cashbox = useSelector((state) => state.cashbox.transactions);
@@ -81,8 +82,8 @@ export default function DashboardPage() {
   );
 
   const debtors = useMemo(
-    () => getAllDebtors(children, groups, payments),
-    [children, groups, payments]
+    () => getAllDebtors(allChildren, groups, payments),
+    [allChildren, groups, payments]
   );
 
   const newApplicationsCount = applications.filter((a) => a.status === 'Yangi').length;
@@ -122,7 +123,7 @@ export default function DashboardPage() {
     return data;
   }, [attendanceRecords, children]);
 
-  const childMap = useMemo(() => new Map(children.map((c) => [c.id, c])), [children]);
+  const childMap = useMemo(() => new Map(allChildren.map((c) => [c.id, c])), [allChildren]);
   const latestPayments = payments.slice(0, 5);
   const latestApplications = applications.slice(0, 5);
 
@@ -326,7 +327,7 @@ export default function DashboardPage() {
                 >
                   <div>
                     <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>
-                      {ch?.fullName || 'Noma’lum bola'}
+                      {ch ? (isChildArchived(ch) ? `${ch.fullName} (Arxiv)` : ch.fullName) : 'Noma’lum bola'}
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                       {formatMonth(p.month)} • {p.type} • {formatDate(p.date)}

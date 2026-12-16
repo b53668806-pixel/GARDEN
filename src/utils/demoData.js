@@ -599,6 +599,7 @@ export function createDemoData() {
       id: 'cash-init',
       type: 'kirim',
       source: 'qolda',
+      paymentMethod: 'Naqd',
       amount: 20000000,
       date: prevMonth3 + '-01',
       note: "Boshlang'ich kassa kapitali",
@@ -610,6 +611,7 @@ export function createDemoData() {
         id: `cash-${p.id}`,
         type: 'kirim',
         source: 'tolov',
+        paymentMethod: p.type || 'Naqd',
         amount: p.amount,
         date: p.date,
         note: `${child?.fullName || 'Bola'} — ${p.month} (${p.type})`,
@@ -620,6 +622,7 @@ export function createDemoData() {
       id: `cash-${e.id}`,
       type: 'chiqim',
       source: e.category === 'maosh' ? 'maosh' : 'xarajat',
+      paymentMethod: 'Naqd',
       amount: e.amount,
       date: e.date,
       note: e.note,
@@ -700,10 +703,10 @@ export function createDemoData() {
     },
   ];
 
-  // Telegram Bot sozlamalari (foydalanuvchi taqdim etgan token va user id bilan)
+  // Telegram Bot sozlamalari (xavfsizlik uchun token va chat ID ochiq kodda saqlanmaydi; admin paneldan kiritiladi)
   const telegram = {
-    botToken: '9098089557:AAEO4q6SnKyE9D7CElAOaLqXmCI28Dyby7Y',
-    chatId: '1895361408',
+    botToken: '',
+    chatId: '',
     defaultPhoto:
       'https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?auto=format&fit=crop&w=900&q=80',
     attachPhoto: true,

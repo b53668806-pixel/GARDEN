@@ -7,7 +7,7 @@ import ThemeToggle from '../../components/ThemeToggle';
 import FormField from '../../components/FormField';
 import { loginAdmin, clearAuthError } from '../../features/auth/authSlice';
 
-// Admin panelga kirish sahifasi (Login: garden123, Parol: 1234)
+// Admin panelga kirish sahifasi
 export default function LoginPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -103,6 +103,7 @@ export default function LoginPage() {
                 className="form-control"
                 style={{ paddingLeft: 40 }}
                 placeholder="Loginni kiriting"
+                autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoFocus
@@ -127,6 +128,7 @@ export default function LoginPage() {
                 className="form-control"
                 style={{ paddingLeft: 40 }}
                 placeholder="••••"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />

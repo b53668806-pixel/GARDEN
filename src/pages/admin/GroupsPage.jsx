@@ -7,11 +7,13 @@ import Modal from '../../components/Modal';
 import FormField from '../../components/FormField';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import EmptyState from '../../components/EmptyState';
+import { dispatchMutation } from '../../app/persistMiddleware';
 import { addGroup, updateGroup, deleteGroup } from '../../features/groups/groupsSlice';
 import { assignChildGroup } from '../../features/children/childrenSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { validateForm } from '../../utils/validators';
 import { calculateAge } from '../../utils/formatters';
+import { isChildArchived } from '../../utils/finance';
 
 // Guruhlar sahifasi: yaratish, to'lib qolish indikatori, bolalarni qo'shish/ko'chirish
 export default function GroupsPage() {
@@ -19,7 +21,8 @@ export default function GroupsPage() {
   const navigate = useNavigate();
 
   const groups = useSelector((state) => state.groups.items);
-  const children = useSelector((state) => state.children.items);
+  const allChildren = useSelector((state) => state.children.items);
+  const children = useMemo(() => allChildren.filter((c) => !isChildArchived(c)), [allChildren]);
   const staff = useSelector((state) => state.staff.items);
 
   const [selectedGroupId, setSelectedGroupId] = useState(groups[0]?.id || null);
@@ -88,10 +91,12 @@ export default function GroupsPage() {
 
     const payload = { ...form, capacity: Number(form.capacity) };
     if (editingGroup) {
-      dispatch(updateGroup({ ...payload, id: editingGroup.id }));
+      const saveRes = dispatchMutation(dispatch, updateGroup({ ...payload, id: editingGroup.id }));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: 'Guruh yangilandi', type: 'success' }));
     } else {
-      dispatch(addGroup(payload));
+      const saveRes = dispatchMutation(dispatch, addGroup(payload));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: "Yangi guruh qo'shildi", type: 'success' }));
     }
     setModalOpen(false);
@@ -99,7 +104,8 @@ export default function GroupsPage() {
 
   const handleAssignChild = () => {
     if (!selectedGroup || !childToAssign) return;
-    dispatch(assignChildGroup({ childId: childToAssign, groupId: selectedGroup.id }));
+    const saveRes = dispatchMutation(dispatch, assignChildGroup({ childId: childToAssign, groupId: selectedGroup.id }));
+    if (!saveRes.ok) return;
     dispatch(addToast({ message: `Bola "${selectedGroup.name}" guruhiga o'tkazildi`, type: 'success' }));
     setAssignModalOpen(false);
   };
@@ -252,8 +258,10 @@ export default function GroupsPage() {
                             style={{ width: 'auto', padding: '5px 10px', fontSize: '0.84rem' }}
                             value={ch.groupId}
                             onChange={(e) => {
-                              dispatch(assignChildGroup({ childId: ch.id, groupId: e.target.value }));
-                              dispatch(addToast({ message: "Bola boshqa guruhga ko'chirildi", type: 'success' }));
+                              const res = dispatchMutation(dispatch, assignChildGroup({ childId: ch.id, groupId: e.target.value }));
+                              if (res.ok) {
+                                dispatch(addToast({ message: "Bola boshqa guruhga ko'chirildi", type: 'success' }));
+                              }
                             }}
                           >
                             {groups.map((g) => (
@@ -389,8 +397,10 @@ export default function GroupsPage() {
         title="Guruhni o'chirish"
         message={`"${deletingGroup?.name}" guruhi o'chirilsinmi?`}
         onConfirm={() => {
-          dispatch(deleteGroup(deletingGroup.id));
-          dispatch(addToast({ message: "Guruh o'chirildi", type: 'info' }));
+          const res = dispatchMutation(dispatch, deleteGroup(deletingGroup.id));
+          if (res.ok) {
+            dispatch(addToast({ message: "Guruh o'chirildi", type: 'info' }));
+          }
         }}
       />
     </div>

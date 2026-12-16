@@ -1,12 +1,13 @@
 import { createSlice } from '@reduxjs/toolkit';
+import { deleteExpense, updateExpense } from '../expenses/expensesSlice';
 
-// Xodimlar ro'yxati, davomati va maosh to'lovlari slice'i
+// Xodimlar ro'yxati, davomati va maosh to'lovlari slice'i (xarajatlar bilan sinxron)
 const staffSlice = createSlice({
   name: 'staff',
   initialState: {
     items: [],
     attendance: {}, // { "YYYY-MM-DD": { [staffId]: "keldi" | "kelmadi" | "tatilda" } }
-    salaryLogs: [], // [{ id, staffId, month, amount, date }]
+    salaryLogs: [], // [{ id, staffId, month, amount, date, expenseId }]
   },
   reducers: {
     addStaff(state, action) {
@@ -34,10 +35,26 @@ const staffSlice = createSlice({
     },
     recordSalaryLog(state, action) {
       state.salaryLogs.unshift({
-        id: `sal-${Date.now()}`,
+        id: `sal-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        expenseId: action.payload?.expenseId || null,
         ...action.payload,
       });
     },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(deleteExpense, (state, action) => {
+        const deletedExpenseId = action.payload;
+        state.salaryLogs = state.salaryLogs.filter((l) => l.expenseId !== deletedExpenseId);
+      })
+      .addCase(updateExpense, (state, action) => {
+        const updated = action.payload;
+        const log = state.salaryLogs.find((l) => l.expenseId === updated.id);
+        if (log) {
+          log.amount = Number(updated.amount) || log.amount;
+          log.date = updated.date || log.date;
+        }
+      });
   },
 });
 

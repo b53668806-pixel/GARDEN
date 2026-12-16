@@ -13,6 +13,18 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var route = params.get('__spa_route');
+        if (route && route.charAt(0) === '/' && route.charAt(1) !== '/') {
+          params.delete('__spa_route');
+          var remaining = params.toString();
+          var cleanUrl = route + (remaining ? (route.indexOf('?') === -1 ? '?' : '&') + remaining : '');
+          window.history.replaceState(null, '', cleanUrl);
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

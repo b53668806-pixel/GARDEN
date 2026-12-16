@@ -6,6 +6,7 @@ import { Phone, UserPlus, Trash2 } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import DataTable from '../../components/DataTable';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import { dispatchMutation } from '../../app/persistMiddleware';
 import { updateApplicationStatus, deleteApplication } from '../../features/applications/applicationsSlice';
 import { setChildDraftFromApplication, addToast } from '../../features/ui/uiSlice';
 import { formatDateTime } from '../../utils/formatters';
@@ -40,7 +41,8 @@ export default function ApplicationsPage() {
   }, [enriched, statusFilter]);
 
   const handleStatusChange = (app, newStatus) => {
-    dispatch(updateApplicationStatus({ id: app.id, status: newStatus }));
+    const res = dispatchMutation(dispatch, updateApplicationStatus({ id: app.id, status: newStatus }));
+    if (!res.ok) return;
     if (newStatus === 'Qabul qilindi') {
       const approxYears = parseInt(app.childAge, 10) || 3;
       dispatch(
@@ -182,8 +184,10 @@ export default function ApplicationsPage() {
         title="Arizani o'chirish"
         message={`${deletingApp?.parentName} tomonidan yuborilgan ariza o'chirilsinmi?`}
         onConfirm={() => {
-          dispatch(deleteApplication(deletingApp.id));
-          dispatch(addToast({ message: "Ariza o'chirildi", type: 'info' }));
+          const res = dispatchMutation(dispatch, deleteApplication(deletingApp.id));
+          if (res.ok) {
+            dispatch(addToast({ message: "Ariza o'chirildi", type: 'info' }));
+          }
         }}
       />
     </div>

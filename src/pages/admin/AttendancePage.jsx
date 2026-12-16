@@ -4,10 +4,12 @@ import dayjs from 'dayjs';
 import { Check, X, ThermometerSun, Clock4, Send, Save, Download } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import EmptyState from '../../components/EmptyState';
+import { dispatchMutation } from '../../app/persistMiddleware';
 import { saveDayAttendance } from '../../features/attendance/attendanceSlice';
 import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { formatDate, formatMonth } from '../../utils/formatters';
+import { isChildArchived } from '../../utils/finance';
 import { exportToExcel } from '../../utils/excelExport';
 
 const STATUS_OPTIONS = [
@@ -20,7 +22,8 @@ const STATUS_OPTIONS = [
 // Bolalar davomati sahifasi: kunlik tezkor belgilash, Telegram xabar va oylik matritsa hisobot
 export default function AttendancePage() {
   const dispatch = useDispatch();
-  const children = useSelector((state) => state.children.items);
+  const allChildren = useSelector((state) => state.children.items);
+  const children = useMemo(() => allChildren.filter((c) => !isChildArchived(c)), [allChildren]);
   const groups = useSelector((state) => state.groups.items);
   const records = useSelector((state) => state.attendance.records);
 
@@ -53,7 +56,8 @@ export default function AttendancePage() {
   };
 
   const handleSaveAttendance = () => {
-    dispatch(saveDayAttendance({ date, entries: draftEntries }));
+    const res = dispatchMutation(dispatch, saveDayAttendance({ date, entries: draftEntries }));
+    if (!res.ok) return;
     dispatch(addToast({ message: `${formatDate(date)} kunlik davomat saqlandi`, type: 'success' }));
   };
 

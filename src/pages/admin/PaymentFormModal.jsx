@@ -1,16 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import dayjs from 'dayjs';
 import Modal from '../../components/Modal';
 import FormField from '../../components/FormField';
+import { dispatchMutation } from '../../app/persistMiddleware';
 import { addPayment, updatePayment } from '../../features/payments/paymentsSlice';
+import { isCashDateClosed } from '../../features/cashbox/cashboxSlice';
 import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
-import { calculateChildLedger, getEffectiveMonthlyFee } from '../../utils/finance';
+import {
+  calculateChildLedger,
+  getEffectiveMonthlyFee,
+  isChildArchived,
+} from '../../utils/finance';
 import { formatCurrency, formatDate, formatMonth } from '../../utils/formatters';
 import { validateForm } from '../../utils/validators';
 
-// To'lov qo'shish va tahrirlash modali (To'lovlar, Qarzdorlar va Bola profili sahifalarida ishlatiladi)
+// To'lov qo'shish va tahrirlash modali (dublikat yozuvdan himoya, yopilgan sana nazorati)
 export default function PaymentFormModal({
   isOpen,
   onClose,
@@ -20,8 +26,20 @@ export default function PaymentFormModal({
   defaultAmount = '',
 }) {
   const dispatch = useDispatch();
-  const children = useSelector((state) => state.children.items);
+  const allChildren = useSelector((state) => state.children.items);
   const payments = useSelector((state) => state.payments.items);
+  const closings = useSelector((state) => state.cashbox.closings);
+
+  const selectableChildren = useMemo(
+    () =>
+      allChildren.filter(
+        (c) =>
+          !isChildArchived(c) ||
+          c.id === defaultChildId ||
+          c.id === editingPayment?.childId
+      ),
+    [allChildren, defaultChildId, editingPayment?.childId]
+  );
 
   const [form, setForm] = useState({
     childId: '',
@@ -32,9 +50,13 @@ export default function PaymentFormModal({
     note: '',
   });
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return;
+    submittingRef.current = false;
+    setSubmitting(false);
     if (editingPayment) {
       setForm({
         childId: editingPayment.childId,
@@ -45,8 +67,8 @@ export default function PaymentFormModal({
         note: editingPayment.note || '',
       });
     } else {
-      const initialChildId = defaultChildId || children[0]?.id || '';
-      const targetChild = children.find((c) => c.id === initialChildId);
+      const initialChildId = defaultChildId || selectableChildren[0]?.id || '';
+      const targetChild = allChildren.find((c) => c.id === initialChildId);
       const initialAmount =
         defaultAmount !== '' ? defaultAmount : targetChild ? getEffectiveMonthlyFee(targetChild) : '';
       setForm({
@@ -59,79 +81,105 @@ export default function PaymentFormModal({
       });
     }
     setErrors({});
-  }, [isOpen, editingPayment, defaultChildId, defaultMonth, defaultAmount, children]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, editingPayment, defaultChildId, defaultMonth, defaultAmount]);
 
-  const selectedChild = children.find((c) => c.id === form.childId);
+  const selectedChild = allChildren.find((c) => c.id === form.childId);
   const ledger = selectedChild ? calculateChildLedger(selectedChild, payments) : null;
-  const targetMonthlyFee = selectedChild ? getEffectiveMonthlyFee(selectedChild) : 0;
+  const targetMonthlyFee = selectedChild ? getEffectiveMonthlyFee(selectedChild, form.month) : 0;
 
   const handleChildChange = (childId) => {
-    const ch = children.find((c) => c.id === childId);
+    const ch = allChildren.find((c) => c.id === childId);
     setForm((prev) => ({
       ...prev,
       childId,
-      amount: ch ? getEffectiveMonthlyFee(ch) : prev.amount,
+      amount: ch ? getEffectiveMonthlyFee(ch, prev.month) : prev.amount,
     }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submittingRef.current) return;
+
     const errs = validateForm(form, {
       childId: { required: true, requiredMessage: 'Bolani tanlang' },
       month: { required: true, requiredMessage: 'Oyni tanlang' },
       amount: { required: true, positive: true },
-      date: { required: true, requiredMessage: 'Sanani kiriting' },
+      date: {
+        required: true,
+        requiredMessage: 'Sanani kiriting',
+        custom: (val) =>
+          isCashDateClosed(closings, val)
+            ? `${formatDate(val)} sanasi uchun kassa smenasi yopilgan`
+            : '',
+      },
     });
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       return;
     }
 
-    const childName = selectedChild?.fullName || 'Bola';
-    const payload = {
-      ...form,
-      amount: Number(form.amount),
-      cashboxNote: `${childName} — ${formatMonth(form.month)} (${form.type})`,
-    };
+    submittingRef.current = true;
+    setSubmitting(true);
 
-    if (editingPayment) {
-      dispatch(updatePayment({ ...payload, id: editingPayment.id }));
-      dispatch(addToast({ message: "To'lov yangilandi va kassa sinxronlandi", type: 'success' }));
-    } else {
-      dispatch(addPayment(payload));
-      dispatch(addToast({ message: "To'lov qabul qilindi va kassaga kirim yozildi", type: 'success' }));
+    try {
+      const childName = selectedChild?.fullName || 'Bola';
+      const payload = {
+        ...form,
+        amount: Number(form.amount),
+        cashboxNote: `${childName} — ${formatMonth(form.month)} (${form.type})`,
+      };
 
-      await dispatch(
-        dispatchTelegramNotification({
-          eventKey: 'onPayment',
-          eventLabel: "To'lov qabul qilindi",
-          variables: {
-            bola: childName,
-            oy: formatMonth(form.month),
-            summa: formatCurrency(payload.amount),
-            turi: form.type,
-            sana: formatDate(form.date),
-          },
-        })
-      );
+      if (editingPayment) {
+        const saveRes = dispatchMutation(dispatch, updatePayment({ ...payload, id: editingPayment.id }));
+        if (!saveRes.ok) return;
+        dispatch(addToast({ message: "To'lov yangilandi va kassa sinxronlandi", type: 'success' }));
+      } else {
+        const saveRes = dispatchMutation(dispatch, addPayment(payload));
+        if (!saveRes.ok) return;
+        dispatch(addToast({ message: "To'lov qabul qilindi va kassaga kirim yozildi", type: 'success' }));
+
+        await dispatch(
+          dispatchTelegramNotification({
+            eventKey: 'onPayment',
+            eventLabel: "To'lov qabul qilindi",
+            variables: {
+              bola: childName,
+              oy: formatMonth(form.month),
+              summa: formatCurrency(payload.amount),
+              turi: form.type,
+              sana: formatDate(form.date),
+            },
+          })
+        );
+      }
+
+      onClose();
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
-
-    onClose();
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
       title={editingPayment ? "To'lovni tahrirlash" : "Yangi to'lov qo'shish"}
       subtitle="Har bir to'lov avtomatik ravishda Kassaga kirim sifatida yoziladi"
       footer={
         <>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
             Bekor qilish
           </button>
-          <button type="submit" form="payment-form" className="btn btn-primary">
-            {editingPayment ? 'Yangilash' : "To'lovni saqlash"}
+          <button type="submit" form="payment-form" className="btn btn-primary" disabled={submitting}>
+            {submitting
+              ? 'Saqlanmoqda...'
+              : editingPayment
+              ? 'Yangilash'
+              : "To'lovni saqlash"}
           </button>
         </>
       }
@@ -142,11 +190,12 @@ export default function PaymentFormModal({
             className={`form-control ${errors.childId ? 'form-control-error' : ''}`}
             value={form.childId}
             onChange={(e) => handleChildChange(e.target.value)}
+            disabled={submitting}
           >
             <option value="">Bolani tanlang</option>
-            {children.map((c) => (
+            {selectableChildren.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.fullName}
+                {isChildArchived(c) ? `${c.fullName} (Arxiv)` : c.fullName}
               </option>
             ))}
           </select>
@@ -167,7 +216,7 @@ export default function PaymentFormModal({
             }}
           >
             <span>
-              Oylik tarif: <strong>{formatCurrency(targetMonthlyFee)}</strong>
+              {formatMonth(form.month)} tarifi: <strong>{formatCurrency(targetMonthlyFee)}</strong>
             </span>
             {ledger.totalDebt > 0 ? (
               <span style={{ color: 'var(--accent-red)', fontWeight: 800 }}>
@@ -190,6 +239,7 @@ export default function PaymentFormModal({
               className="form-control"
               value={form.month}
               onChange={(e) => setForm({ ...form, month: e.target.value })}
+              disabled={submitting}
             />
           </FormField>
 
@@ -209,11 +259,12 @@ export default function PaymentFormModal({
           >
             <input
               type="number"
-              min="1000"
-              step="10000"
+              min="1"
+              step="any"
               className={`form-control ${errors.amount ? 'form-control-error' : ''}`}
               value={form.amount}
               onChange={(e) => setForm({ ...form, amount: e.target.value })}
+              disabled={submitting}
             />
           </FormField>
 
@@ -222,6 +273,7 @@ export default function PaymentFormModal({
               className="form-control"
               value={form.type}
               onChange={(e) => setForm({ ...form, type: e.target.value })}
+              disabled={submitting}
             >
               <option value="Naqd">Naqd</option>
               <option value="Karta">Karta</option>
@@ -232,9 +284,10 @@ export default function PaymentFormModal({
           <FormField label="To'lov sanasi" required error={errors.date}>
             <input
               type="date"
-              className="form-control"
+              className={`form-control ${errors.date ? 'form-control-error' : ''}`}
               value={form.date}
               onChange={(e) => setForm({ ...form, date: e.target.value })}
+              disabled={submitting}
             />
           </FormField>
         </div>
@@ -246,6 +299,7 @@ export default function PaymentFormModal({
             placeholder="Masalan: Dekabr oyi uchun to'lov"
             value={form.note}
             onChange={(e) => setForm({ ...form, note: e.target.value })}
+            disabled={submitting}
           />
         </FormField>
       </form>

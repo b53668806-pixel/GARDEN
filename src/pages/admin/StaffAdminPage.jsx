@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import dayjs from 'dayjs';
-import { Plus, Edit2, Trash2, Banknote, Upload, Check, X } from 'lucide-react';
+import { Plus, Edit2, Trash2, Banknote, Upload, Check, X, AlertTriangle } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import DataTable from '../../components/DataTable';
 import Modal from '../../components/Modal';
 import FormField from '../../components/FormField';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import { dispatchMutation } from '../../app/persistMiddleware';
+import StoredImage from '../../components/StoredImage';
 import {
   addStaff,
   updateStaff,
@@ -15,8 +17,16 @@ import {
   recordSalaryLog,
 } from '../../features/staff/staffSlice';
 import { addExpense } from '../../features/expenses/expensesSlice';
+import { PAYMENT_METHODS, isCashDateClosed } from '../../features/cashbox/cashboxSlice';
 import { addToast } from '../../features/ui/uiSlice';
-import { formatCurrency, formatDate, formatPhoneInput, getFallbackAvatar, readImageAsDataUrl } from '../../utils/formatters';
+import {
+  formatCurrency,
+  formatDate,
+  formatMonth,
+  formatPhoneInput,
+  getFallbackAvatar,
+} from '../../utils/formatters';
+import { saveUploadedImage } from '../../utils/imageStore';
 import { validateForm } from '../../utils/validators';
 
 const ROLES = [
@@ -29,12 +39,13 @@ const ROLES = [
   { value: 'hamshira', label: 'Hamshira' },
 ];
 
-// Xodimlar sahifasi: ro'yxat, maosh to'lash (Chiqim+Kassa) va xodimlar davomati
+// Xodimlar sahifasi: ro'yxat, maosh to'lash (takroriy to'lov ogohlantirishi + Chiqim/Kassa sinxron) va davomat
 export default function StaffAdminPage() {
   const dispatch = useDispatch();
   const staff = useSelector((state) => state.staff.items);
   const staffAttendance = useSelector((state) => state.staff.attendance);
   const salaryLogs = useSelector((state) => state.staff.salaryLogs);
+  const closings = useSelector((state) => state.cashbox.closings);
 
   const [tab, setTab] = useState('list');
   const [modalOpen, setModalOpen] = useState(false);
@@ -45,7 +56,10 @@ export default function StaffAdminPage() {
     month: dayjs().format('YYYY-MM'),
     amount: 0,
     date: dayjs().format('YYYY-MM-DD'),
+    paymentMethod: 'Naqd',
   });
+  const [salaryErrors, setSalaryErrors] = useState({});
+  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
 
   // Davomat sanasi
   const [attDate, setAttDate] = useState(dayjs().format('YYYY-MM-DD'));
@@ -65,6 +79,13 @@ export default function StaffAdminPage() {
   const [errors, setErrors] = useState({});
 
   const currentMonth = dayjs().format('YYYY-MM');
+
+  const alreadyPaidForSelectedMonth = useMemo(() => {
+    if (!payingStaff || !salaryForm.month) return false;
+    return salaryLogs.some(
+      (l) => l.staffId === payingStaff.id && l.month === salaryForm.month
+    );
+  }, [payingStaff, salaryForm.month, salaryLogs]);
 
   const openModal = (person = null) => {
     setEditingStaff(person);
@@ -90,12 +111,13 @@ export default function StaffAdminPage() {
   const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    try {
-      const url = await readImageAsDataUrl(file, 400);
-      setForm((prev) => ({ ...prev, photo: url }));
-    } catch {
-      dispatch(addToast({ message: "Rasmni yuklab bo'lmadi", type: 'error' }));
+    const res = await saveUploadedImage(file, 400);
+    if (res.ok) {
+      setForm((prev) => ({ ...prev, photo: res.ref }));
+    } else {
+      dispatch(addToast({ message: res.error || "Rasmni yuklab bo'lmadi", type: 'error' }));
     }
+    e.target.value = '';
   };
 
   const handleSave = (e) => {
@@ -112,10 +134,12 @@ export default function StaffAdminPage() {
 
     const payload = { ...form, salary: Number(form.salary) };
     if (editingStaff) {
-      dispatch(updateStaff({ ...payload, id: editingStaff.id }));
+      const saveRes = dispatchMutation(dispatch, updateStaff({ ...payload, id: editingStaff.id }));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: "Xodim ma'lumotlari yangilandi", type: 'success' }));
     } else {
-      dispatch(addStaff(payload));
+      const saveRes = dispatchMutation(dispatch, addStaff(payload));
+      if (!saveRes.ok) return;
       dispatch(addToast({ message: "Yangi xodim qo'shildi", type: 'success' }));
     }
     setModalOpen(false);
@@ -127,30 +151,68 @@ export default function StaffAdminPage() {
       month: currentMonth,
       amount: person.salary,
       date: dayjs().format('YYYY-MM-DD'),
+      paymentMethod: 'Naqd',
     });
+    setSalaryErrors({});
+    setConfirmDuplicate(false);
   };
 
   const handleConfirmSalary = (e) => {
     e.preventDefault();
-    if (!payingStaff || Number(salaryForm.amount) <= 0) return;
-    dispatch(
-      addExpense({
-        category: 'maosh',
-        source: 'maosh',
-        amount: Number(salaryForm.amount),
-        date: salaryForm.date,
-        note: `Oylik maosh: ${payingStaff.fullName} (${salaryForm.month})`,
-        receiptImage: '',
-      })
-    );
-    dispatch(
+    if (!payingStaff) return;
+
+    const errs = validateForm(salaryForm, {
+      month: { required: true, requiredMessage: 'Oyni tanlang' },
+      amount: { required: true, positive: true },
+      date: {
+        required: true,
+        requiredMessage: 'Sanani kiriting',
+        custom: (val) =>
+          isCashDateClosed(closings, val)
+            ? `${formatDate(val)} sanasi uchun kassa smenasi yopilgan`
+            : '',
+      },
+    });
+    if (Object.keys(errs).length > 0) {
+      setSalaryErrors(errs);
+      return;
+    }
+
+    if (alreadyPaidForSelectedMonth && !confirmDuplicate) {
+      dispatch(
+        addToast({
+          message: "Takroriy maosh to'lovi uchun tasdiqlash belgisini yoqing",
+          type: 'warning',
+        })
+      );
+      return;
+    }
+
+    const expenseAction = addExpense({
+      category: 'maosh',
+      source: 'maosh',
+      paymentMethod: salaryForm.paymentMethod || 'Naqd',
+      amount: Number(salaryForm.amount),
+      date: salaryForm.date,
+      note: `Oylik maosh: ${payingStaff.fullName} (${salaryForm.month})`,
+      receiptImage: '',
+    });
+
+    const expRes = dispatchMutation(dispatch, expenseAction);
+    if (!expRes.ok) return;
+
+    const logRes = dispatchMutation(
+      dispatch,
       recordSalaryLog({
         staffId: payingStaff.id,
         month: salaryForm.month,
         amount: Number(salaryForm.amount),
         date: salaryForm.date,
+        expenseId: expenseAction.payload.id,
       })
     );
+    if (!logRes.ok) return;
+
     dispatch(
       addToast({
         message: `${payingStaff.fullName}ga maosh to'landi va Chiqim + Kassaga yozildi`,
@@ -161,7 +223,8 @@ export default function StaffAdminPage() {
   };
 
   const setStaffStatus = (staffId, status) => {
-    dispatch(
+    dispatchMutation(
+      dispatch,
       saveStaffAttendance({
         date: attDate,
         entries: { [staffId]: status },
@@ -177,12 +240,10 @@ export default function StaffAdminPage() {
       label: 'Xodim',
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-          <img
-            src={row.photo || getFallbackAvatar(row.fullName)}
+          <StoredImage
+            src={row.photo}
+            fallback={getFallbackAvatar(row.fullName)}
             alt={row.fullName}
-            onError={(e) => {
-              e.currentTarget.src = getFallbackAvatar(row.fullName);
-            }}
             style={{ width: 40, height: 40, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }}
           />
           <div>
@@ -208,15 +269,15 @@ export default function StaffAdminPage() {
       key: 'salary',
       label: 'Oylik maosh',
       render: (row) => {
-        const paidThisMonth = salaryLogs.some(
+        const paidCountThisMonth = salaryLogs.filter(
           (l) => l.staffId === row.id && l.month === currentMonth
-        );
+        ).length;
         return (
           <div>
             <strong>{formatCurrency(row.salary)}</strong>
-            {paidThisMonth && (
+            {paidCountThisMonth > 0 && (
               <div style={{ fontSize: '0.74rem', color: 'var(--accent-green)', fontWeight: 700 }}>
-                Shu oy to&apos;langan
+                Shu oy to&apos;langan{paidCountThisMonth > 1 ? ` (${paidCountThisMonth} marta)` : ''}
               </div>
             )}
           </div>
@@ -324,8 +385,10 @@ export default function StaffAdminPage() {
                 staff.forEach((s) => {
                   allPresent[s.id] = 'keldi';
                 });
-                dispatch(saveStaffAttendance({ date: attDate, entries: allPresent }));
-                dispatch(addToast({ message: "Barcha xodimlar 'Keldi' deb belgilandi", type: 'success' }));
+                const res = dispatchMutation(dispatch, saveStaffAttendance({ date: attDate, entries: allPresent }));
+                if (res.ok) {
+                  dispatch(addToast({ message: "Barcha xodimlar 'Keldi' deb belgilandi", type: 'success' }));
+                }
               }}
             >
               <Check size={15} />
@@ -400,7 +463,7 @@ export default function StaffAdminPage() {
           </>
         }
       >
-        <form id="staff-form" onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form id="staff-form" onSubmit={handleSave} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="form-grid">
             <FormField label="F.I.Sh." required error={errors.fullName}>
               <input
@@ -433,8 +496,8 @@ export default function StaffAdminPage() {
             <FormField label="Oylik maosh (so'm)" required error={errors.salary}>
               <input
                 type="number"
-                min="0"
-                step="100000"
+                min="1"
+                step="any"
                 className="form-control"
                 value={form.salary}
                 onChange={(e) => setForm({ ...form, salary: e.target.value })}
@@ -507,35 +570,85 @@ export default function StaffAdminPage() {
             <button type="button" className="btn btn-secondary" onClick={() => setPayingStaff(null)}>
               Bekor qilish
             </button>
-            <button type="submit" form="salary-form" className="btn btn-success">
+            <button
+              type="submit"
+              form="salary-form"
+              className="btn btn-success"
+              disabled={alreadyPaidForSelectedMonth && !confirmDuplicate}
+            >
               To&apos;lash
             </button>
           </>
         }
       >
-        <form id="salary-form" onSubmit={handleConfirmSalary} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <FormField label="Qaysi oy uchun">
+        <form id="salary-form" onSubmit={handleConfirmSalary} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {alreadyPaidForSelectedMonth && (
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 12,
+                backgroundColor: 'var(--accent-yellow-soft)',
+                border: '1px solid var(--accent-yellow)',
+                color: 'var(--text-primary)',
+                fontSize: '0.86rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, color: 'var(--accent-yellow)' }}>
+                <AlertTriangle size={17} />
+                <span>
+                  {formatMonth(salaryForm.month)} oyi uchun maosh allaqachon to&apos;langan!
+                </span>
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 700 }}>
+                <input
+                  type="checkbox"
+                  checked={confirmDuplicate}
+                  onChange={(e) => setConfirmDuplicate(e.target.checked)}
+                />
+                <span>Baribir ushbu oy uchun qayta to&apos;lashni tasdiqlayman</span>
+              </label>
+            </div>
+          )}
+
+          <FormField label="Qaysi oy uchun" required error={salaryErrors.month}>
             <input
               type="month"
               className="form-control"
               value={salaryForm.month}
-              onChange={(e) => setSalaryForm({ ...salaryForm, month: e.target.value })}
+              onChange={(e) => {
+                setSalaryForm({ ...salaryForm, month: e.target.value });
+                setConfirmDuplicate(false);
+              }}
             />
           </FormField>
-          <FormField label="Summa (so'm)">
+          <FormField label="Summa (so'm)" required error={salaryErrors.amount}>
             <input
               type="number"
-              min="10000"
-              step="50000"
-              className="form-control"
+              min="1"
+              step="any"
+              className={`form-control ${salaryErrors.amount ? 'form-control-error' : ''}`}
               value={salaryForm.amount}
               onChange={(e) => setSalaryForm({ ...salaryForm, amount: e.target.value })}
             />
           </FormField>
-          <FormField label="Sana">
+          <FormField label="To'lov usuli">
+            <select
+              className="form-control"
+              value={salaryForm.paymentMethod}
+              onChange={(e) => setSalaryForm({ ...salaryForm, paymentMethod: e.target.value })}
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label="Sana" required error={salaryErrors.date}>
             <input
               type="date"
-              className="form-control"
+              className={`form-control ${salaryErrors.date ? 'form-control-error' : ''}`}
               value={salaryForm.date}
               onChange={(e) => setSalaryForm({ ...salaryForm, date: e.target.value })}
             />
@@ -549,8 +662,10 @@ export default function StaffAdminPage() {
         title="Xodimni o'chirish"
         message={`${deletingStaff?.fullName} ro'yxatdan o'chirilsinmi?`}
         onConfirm={() => {
-          dispatch(deleteStaff(deletingStaff.id));
-          dispatch(addToast({ message: "Xodim o'chirildi", type: 'info' }));
+          const res = dispatchMutation(dispatch, deleteStaff(deletingStaff.id));
+          if (res.ok) {
+            dispatch(addToast({ message: "Xodim o'chirildi", type: 'info' }));
+          }
         }}
       />
     </div>
