@@ -154,7 +154,7 @@ export default function DashboardPage() {
               onClick={() => setFullChildOpen(true)}
             >
               <UserPlus size={17} />
-              <span>Oddiy bola qo&apos;shish</span>
+              <span>Bola qo&apos;shish</span>
             </button>
           </>
         }

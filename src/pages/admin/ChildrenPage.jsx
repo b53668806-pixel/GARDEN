@@ -282,7 +282,7 @@ export default function ChildrenPage() {
               }}
             >
               <Plus size={18} />
-              <span>Oddiy bola qo&apos;shish</span>
+              <span>Bola qo&apos;shish</span>
             </button>
           </>
         }
