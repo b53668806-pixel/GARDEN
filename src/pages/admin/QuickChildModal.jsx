@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch } from 'react-redux';
 import dayjs from 'dayjs';
 import { Zap } from 'lucide-react';
 import Modal from '../../components/Modal';
@@ -10,33 +10,23 @@ import { addToast } from '../../features/ui/uiSlice';
 import { formatPhoneInput } from '../../utils/formatters';
 import { validateForm } from '../../utils/validators';
 
-// Tez bola qo'shish modali (eng zarur maydonlar bilan tezkor ro'yxatga olish)
+// Tez bola qo'shish modali (faqat ism-familiya va ota-ona telefon raqami bilan)
 export default function QuickChildModal({ isOpen, onClose }) {
   const dispatch = useDispatch();
-  const groups = useSelector((state) => state.groups.items);
-  const children = useSelector((state) => state.children.items);
 
-  const getGroupDefaultFee = (targetGroupId) => {
-    const sampleChild = children.find((c) => c.groupId === targetGroupId);
-    if (sampleChild?.monthlyFee) return Number(sampleChild.monthlyFee);
-    return 1800000;
-  };
-
-  const buildInitialForm = (targetGroupId = groups[0]?.id || '') => ({
+  const [form, setForm] = useState({
     fullName: '',
     parentPhone: '',
-    groupId: targetGroupId,
-    monthlyFee: getGroupDefaultFee(targetGroupId),
   });
-
-  const [form, setForm] = useState(() => buildInitialForm());
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
     if (!isOpen) return;
-    setForm(buildInitialForm(groups[0]?.id || ''));
+    setForm({
+      fullName: '',
+      parentPhone: '',
+    });
     setErrors({});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   const handleSubmit = (e) => {
@@ -44,7 +34,6 @@ export default function QuickChildModal({ isOpen, onClose }) {
     const errs = validateForm(form, {
       fullName: { required: true, requiredMessage: 'Bola ism-familiyasini kiriting' },
       parentPhone: { required: true, phone: true },
-      monthlyFee: { required: true, positive: true },
     });
 
     if (Object.keys(errs).length > 0) {
@@ -57,7 +46,7 @@ export default function QuickChildModal({ isOpen, onClose }) {
       addChild({
         fullName: form.fullName.trim(),
         parentPhone: form.parentPhone.trim(),
-        groupId: form.groupId || '',
+        groupId: '',
         parentName: '',
         extraPhone: '',
         birthDate: '',
@@ -67,7 +56,7 @@ export default function QuickChildModal({ isOpen, onClose }) {
         note: '',
         photo: '',
         enrolledDate: dayjs().format('YYYY-MM-DD'),
-        monthlyFee: Number(form.monthlyFee),
+        monthlyFee: 0,
         discountPercent: 0,
       })
     );
@@ -82,7 +71,7 @@ export default function QuickChildModal({ isOpen, onClose }) {
       isOpen={isOpen}
       onClose={onClose}
       title="Tez bola qo'shish"
-      subtitle="Faqat asosiy ma'lumotlar bilan tezkor ro'yxatga olish"
+      subtitle="Faqat bola F.I.Sh. va ota-ona telefon raqamini kiriting"
       size="sm"
       footer={
         <>
@@ -113,51 +102,13 @@ export default function QuickChildModal({ isOpen, onClose }) {
           />
         </FormField>
 
-        <FormField label="Telefon raqami" required error={errors.parentPhone}>
+        <FormField label="Ota-ona telefon raqami" required error={errors.parentPhone}>
           <input
             type="tel"
             className={`form-control ${errors.parentPhone ? 'form-control-error' : ''}`}
             placeholder="+998 90 123 45 67"
             value={form.parentPhone}
             onChange={(e) => setForm({ ...form, parentPhone: formatPhoneInput(e.target.value) })}
-          />
-        </FormField>
-
-        <FormField label="Guruh">
-          <select
-            className="form-control"
-            value={form.groupId}
-            onChange={(e) => {
-              const nextGroupId = e.target.value;
-              setForm((prev) => ({
-                ...prev,
-                groupId: nextGroupId,
-                monthlyFee: getGroupDefaultFee(nextGroupId),
-              }));
-            }}
-          >
-            <option value="">
-              {groups.length === 0 ? 'Guruhsiz (hali guruh yaratilmagan)' : 'Guruhsiz'}
-            </option>
-            {groups.map((g) => {
-              const meta = g.branch || g.ageRange;
-              return (
-                <option key={g.id} value={g.id}>
-                  {meta ? `${g.name} (${meta})` : g.name}
-                </option>
-              );
-            })}
-          </select>
-        </FormField>
-
-        <FormField label="Oylik to'lov summasi (so'm)" required error={errors.monthlyFee}>
-          <input
-            type="number"
-            min="1"
-            step="any"
-            className={`form-control ${errors.monthlyFee ? 'form-control-error' : ''}`}
-            value={form.monthlyFee}
-            onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })}
           />
         </FormField>
       </form>
