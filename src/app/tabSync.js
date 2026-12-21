@@ -33,17 +33,17 @@ export function broadcastTabEvent(type, payload = {}) {
   }
 }
 
-function normalizeSliceForHydration(key, rawValue, demoState) {
+function normalizeSliceForHydration(key, rawValue, defaultState) {
   if (!rawValue || typeof rawValue !== 'object') {
-    return demoState[key];
+    return defaultState[key];
   }
   if (key === 'telegram' || key === 'settings') {
-    return { ...demoState[key], ...rawValue };
+    return { ...defaultState[key], ...rawValue };
   }
   return rawValue;
 }
 
-export function initTabSync(store, buildDemoPreloadedState) {
+export function initTabSync(store, buildDefaultState) {
   if (typeof window === 'undefined') return () => {};
 
   const handleStorage = (event) => {
@@ -60,8 +60,8 @@ export function initTabSync(store, buildDemoPreloadedState) {
 
     // 2. Boshqa tabda localStorage.clear() qilingan bo'lsa
     if (event.key === null) {
-      const demo = buildDemoPreloadedState();
-      store.dispatch({ type: HYDRATE_ALL, payload: demo });
+      const emptyState = buildDefaultState();
+      store.dispatch({ type: HYDRATE_ALL, payload: emptyState });
       store.dispatch(syncThemeFromStorage('dark'));
       return;
     }
@@ -71,7 +71,7 @@ export function initTabSync(store, buildDemoPreloadedState) {
       const sliceKey = event.key.slice(STORAGE_KEYS.SLICE_PREFIX.length);
       if (!PERSISTENT_KEYS.includes(sliceKey)) return;
 
-      const demo = buildDemoPreloadedState();
+      const defaultState = buildDefaultState();
       let parsed = null;
       if (event.newValue) {
         try {
@@ -80,7 +80,7 @@ export function initTabSync(store, buildDemoPreloadedState) {
           parsed = null;
         }
       }
-      const normalized = normalizeSliceForHydration(sliceKey, parsed, demo);
+      const normalized = normalizeSliceForHydration(sliceKey, parsed, defaultState);
       store.dispatch({
         type: HYDRATE_SLICE,
         payload: { key: sliceKey, value: normalized },
@@ -111,11 +111,11 @@ export function initTabSync(store, buildDemoPreloadedState) {
     }
 
     if (msg.type === 'slices_updated' && Array.isArray(msg.payload?.keys)) {
-      const demo = buildDemoPreloadedState();
+      const defaultState = buildDefaultState();
       msg.payload.keys.forEach((sliceKey) => {
         if (!PERSISTENT_KEYS.includes(sliceKey)) return;
         const raw = loadSliceFromStorage(sliceKey, null);
-        const normalized = normalizeSliceForHydration(sliceKey, raw, demo);
+        const normalized = normalizeSliceForHydration(sliceKey, raw, defaultState);
         store.dispatch({
           type: HYDRATE_SLICE,
           payload: { key: sliceKey, value: normalized },

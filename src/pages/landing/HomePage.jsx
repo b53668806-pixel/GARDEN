@@ -693,11 +693,15 @@ export default function HomePage() {
                       value={form.groupId}
                       onChange={(e) => setForm({ ...form, groupId: e.target.value })}
                     >
-                      {groups.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.name} ({g.ageRange})
-                        </option>
-                      ))}
+                      {groups.length === 0 ? (
+                        <option value="">Hozircha guruhlar mavjud emas</option>
+                      ) : (
+                        groups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name} ({g.ageRange})
+                          </option>
+                        ))
+                      )}
                     </select>
                   </FormField>
                 </div>

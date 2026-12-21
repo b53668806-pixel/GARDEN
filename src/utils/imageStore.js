@@ -201,6 +201,31 @@ export async function deleteImageRef(ref) {
   }
 }
 
+export async function clearAllMediaImages() {
+  objectUrlCache.forEach((url) => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  });
+  objectUrlCache.clear();
+
+  const db = await openMediaDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 export function compressImageFileToBlob(file, maxWidth = 720, quality = 0.8) {
   return new Promise((resolve, reject) => {
     if (!file) {

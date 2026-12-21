@@ -310,35 +310,41 @@ export default function DashboardPage() {
             </button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {latestPayments.map((p) => {
-              const ch = childMap.get(p.childId);
-              return (
-                <div
-                  key={p.id}
-                  style={{
-                    padding: '11px 14px',
-                    borderRadius: 12,
-                    backgroundColor: 'var(--bg-elevated)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 10,
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>
-                      {ch ? (isChildArchived(ch) ? `${ch.fullName} (Arxiv)` : ch.fullName) : 'Noma’lum bola'}
+            {latestPayments.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', padding: '16px 0', textAlign: 'center' }}>
+                Hozircha to&apos;lovlar kiritilmagan
+              </div>
+            ) : (
+              latestPayments.map((p) => {
+                const ch = childMap.get(p.childId);
+                return (
+                  <div
+                    key={p.id}
+                    style={{
+                      padding: '11px 14px',
+                      borderRadius: 12,
+                      backgroundColor: 'var(--bg-elevated)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>
+                        {ch ? (isChildArchived(ch) ? `${ch.fullName} (Arxiv)` : ch.fullName) : 'Noma’lum bola'}
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        {formatMonth(p.month)} • {p.type} • {formatDate(p.date)}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                      {formatMonth(p.month)} • {p.type} • {formatDate(p.date)}
-                    </div>
+                    <strong style={{ color: 'var(--accent-green)', whiteSpace: 'nowrap' }}>
+                      +{formatCurrency(p.amount)}
+                    </strong>
                   </div>
-                  <strong style={{ color: 'var(--accent-green)', whiteSpace: 'nowrap' }}>
-                    +{formatCurrency(p.amount)}
-                  </strong>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
 
@@ -354,42 +360,48 @@ export default function DashboardPage() {
             </button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {latestApplications.map((app) => (
-              <div
-                key={app.id}
-                style={{
-                  padding: '11px 14px',
-                  borderRadius: 12,
-                  backgroundColor: 'var(--bg-elevated)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 10,
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>
-                    {app.childName} ({app.childAge} yosh)
-                  </div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                    {app.parentName} • {app.phone}
-                  </div>
-                </div>
-                <span
-                  className={`badge ${
-                    app.status === 'Yangi'
-                      ? 'badge-red'
-                      : app.status === 'Qabul qilindi'
-                      ? 'badge-green'
-                      : app.status === "Bog'lanildi"
-                      ? 'badge-blue'
-                      : 'badge-neutral'
-                  }`}
-                >
-                  {app.status}
-                </span>
+            {latestApplications.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', padding: '16px 0', textAlign: 'center' }}>
+                Hozircha arizalar mavjud emas
               </div>
-            ))}
+            ) : (
+              latestApplications.map((app) => (
+                <div
+                  key={app.id}
+                  style={{
+                    padding: '11px 14px',
+                    borderRadius: 12,
+                    backgroundColor: 'var(--bg-elevated)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>
+                      {app.childName} ({app.childAge} yosh)
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      {app.parentName} • {app.phone}
+                    </div>
+                  </div>
+                  <span
+                    className={`badge ${
+                      app.status === 'Yangi'
+                        ? 'badge-red'
+                        : app.status === 'Qabul qilindi'
+                        ? 'badge-green'
+                        : app.status === "Bog'lanildi"
+                        ? 'badge-blue'
+                        : 'badge-neutral'
+                    }`}
+                  >
+                    {app.status}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

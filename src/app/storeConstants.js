@@ -17,7 +17,7 @@ export const PERSISTENT_KEYS = [
   'settings',
 ];
 
-export const RESET_DEMO_DATA = 'app/resetDemoData';
+export const CLEAR_ALL_DATA = 'app/clearAllData';
 export const HYDRATE_SLICE = 'app/hydrateSlice';
 export const HYDRATE_ALL = 'app/hydrateAll';
 export const ROLLBACK_STATE = 'app/rollbackState';

@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Save, RotateCcw } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import FormField from '../../components/FormField';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { dispatchMutation } from '../../app/persistMiddleware';
 import { updateSettings } from '../../features/settings/settingsSlice';
 import { addToast } from '../../features/ui/uiSlice';
-import { RESET_DEMO_DATA } from '../../app/store';
+import { CLEAR_ALL_DATA } from '../../app/store';
 
 // Umumiy sozlamalar sahifasi: bog'cha ma'lumotlari, tariflar va landing matnlari
 export default function SettingsPage() {
@@ -53,8 +53,8 @@ export default function SettingsPage() {
             className="btn btn-danger btn-sm"
             onClick={() => setResetConfirmOpen(true)}
           >
-            <RotateCcw size={15} />
-            <span>Demo ma&apos;lumotlarni tiklash</span>
+            <Trash2 size={15} />
+            <span>Barcha ma&apos;lumotlarni tozalash</span>
           </button>
         }
       />
@@ -210,13 +210,13 @@ export default function SettingsPage() {
       <ConfirmDialog
         isOpen={resetConfirmOpen}
         onClose={() => setResetConfirmOpen(false)}
-        title="Demo ma'lumotlarni tiklash"
-        message="Barcha kiritilgan o'zgarishlar tozalanib, boshlang'ich demo ma'lumotlar tiklanadi. Davom etasizmi?"
-        confirmText="Ha, tiklash"
+        title="Barcha ma'lumotlarni tozalash"
+        message="Barcha bolalar, guruhlar, ishchilar, to'lovlar, xarajatlar, kassa, ombor, darslar, menyu, galereya va arizalar butunlay o'chiriladi. Davom etasizmi?"
+        confirmText="Ha, hammasini o'chirish"
         onConfirm={() => {
-          const res = dispatchMutation(dispatch, { type: RESET_DEMO_DATA });
+          const res = dispatchMutation(dispatch, { type: CLEAR_ALL_DATA });
           if (res.ok) {
-            dispatch(addToast({ message: "Boshlang'ich demo ma'lumotlar tiklandi", type: 'info' }));
+            dispatch(addToast({ message: "Barcha ma'lumotlar tozalandi", type: 'info' }));
           }
         }}
       />

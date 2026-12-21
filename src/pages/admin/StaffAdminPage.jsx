@@ -7,6 +7,7 @@ import DataTable from '../../components/DataTable';
 import Modal from '../../components/Modal';
 import FormField from '../../components/FormField';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import EmptyState from '../../components/EmptyState';
 import { dispatchMutation } from '../../app/persistMiddleware';
 import StoredImage from '../../components/StoredImage';
 import {
@@ -396,53 +397,57 @@ export default function StaffAdminPage() {
             </button>
           </div>
 
-          <div className="table-wrapper">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Xodim</th>
-                  <th>Lavozim</th>
-                  <th style={{ textAlign: 'right' }}>Davomat holati</th>
-                </tr>
-              </thead>
-              <tbody>
-                {staff.map((s) => {
-                  const st = dayAtt[s.id] || '';
-                  return (
-                    <tr key={s.id}>
-                      <td><strong>{s.fullName}</strong></td>
-                      <td>{roleMap.get(s.role) || s.role}</td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'inline-flex', gap: 6 }}>
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${st === 'keldi' ? 'btn-success' : 'btn-secondary'}`}
-                            onClick={() => setStaffStatus(s.id, 'keldi')}
-                          >
-                            <Check size={14} /> Keldi
-                          </button>
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${st === 'kelmadi' ? 'btn-danger' : 'btn-secondary'}`}
-                            onClick={() => setStaffStatus(s.id, 'kelmadi')}
-                          >
-                            <X size={14} /> Kelmadi
-                          </button>
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${st === 'tatilda' ? 'btn-info' : 'btn-secondary'}`}
-                            onClick={() => setStaffStatus(s.id, 'tatilda')}
-                          >
-                            Ta&apos;tilda
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          {staff.length === 0 ? (
+            <EmptyState title="Xodimlar topilmadi" description="Davomat belgilash uchun avval xodim qo'shing." />
+          ) : (
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Xodim</th>
+                    <th>Lavozim</th>
+                    <th style={{ textAlign: 'right' }}>Davomat holati</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {staff.map((s) => {
+                    const st = dayAtt[s.id] || '';
+                    return (
+                      <tr key={s.id}>
+                        <td><strong>{s.fullName}</strong></td>
+                        <td>{roleMap.get(s.role) || s.role}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${st === 'keldi' ? 'btn-success' : 'btn-secondary'}`}
+                              onClick={() => setStaffStatus(s.id, 'keldi')}
+                            >
+                              <Check size={14} /> Keldi
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${st === 'kelmadi' ? 'btn-danger' : 'btn-secondary'}`}
+                              onClick={() => setStaffStatus(s.id, 'kelmadi')}
+                            >
+                              <X size={14} /> Kelmadi
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${st === 'tatilda' ? 'btn-info' : 'btn-secondary'}`}
+                              onClick={() => setStaffStatus(s.id, 'tatilda')}
+                            >
+                              Ta&apos;tilda
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

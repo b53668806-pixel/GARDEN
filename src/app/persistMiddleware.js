@@ -1,12 +1,16 @@
 // Bo'limlar bo'yicha saqlovchi, kvota xatolarida rollback qiluvchi va tablararo xabardor middleware
 import { addToast } from '../features/ui/uiSlice';
-import { collectImageRefsFromState, deleteImageRef } from '../utils/imageStore';
+import {
+  clearAllMediaImages,
+  collectImageRefsFromState,
+  deleteImageRef,
+} from '../utils/imageStore';
 import { getSliceStorageKey, removeFromStorage, saveSliceToStorage } from '../utils/storage';
 import {
+  CLEAR_ALL_DATA,
   HYDRATE_ALL,
   HYDRATE_SLICE,
   PERSISTENT_KEYS,
-  RESET_DEMO_DATA,
   ROLLBACK_STATE,
 } from './storeConstants';
 import { broadcastTabEvent } from './tabSync';
@@ -144,7 +148,7 @@ export const persistMiddleware = (storeApi) => (next) => (action) => {
   }
 
   const changedKeys =
-    actionType === RESET_DEMO_DATA
+    actionType === CLEAR_ALL_DATA
       ? [...PERSISTENT_KEYS]
       : PERSISTENT_KEYS.filter((key) => prevState[key] !== nextState[key]);
 
@@ -204,13 +208,17 @@ export const persistMiddleware = (storeApi) => (next) => (action) => {
   broadcastTabEvent('slices_updated', { keys: changedKeys });
 
   // O'chirilgan yoki almashtirilgan idb:// rasmlarni tozalash
-  const prevRefs = collectImageRefsFromState(prevState);
-  const nextRefs = collectImageRefsFromState(nextState);
-  prevRefs.forEach((ref) => {
-    if (!nextRefs.has(ref)) {
-      deleteImageRef(ref);
-    }
-  });
+  if (actionType === CLEAR_ALL_DATA) {
+    clearAllMediaImages();
+  } else {
+    const prevRefs = collectImageRefsFromState(prevState);
+    const nextRefs = collectImageRefsFromState(nextState);
+    prevRefs.forEach((ref) => {
+      if (!nextRefs.has(ref)) {
+        deleteImageRef(ref);
+      }
+    });
+  }
 
   return result;
 };

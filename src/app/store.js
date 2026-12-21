@@ -17,88 +17,102 @@ import telegramReducer from '../features/telegram/telegramSlice';
 import settingsReducer from '../features/settings/settingsSlice';
 import { persistMiddleware } from './persistMiddleware';
 import {
+  CLEAR_ALL_DATA,
   HYDRATE_ALL,
   HYDRATE_SLICE,
   MIGRATE_SLICE_PATCH,
   PERSISTENT_KEYS,
-  RESET_DEMO_DATA,
   ROLLBACK_STATE,
 } from './storeConstants';
 import { initTabSync } from './tabSync';
-import { createDemoData } from '../utils/demoData';
-import { migrateLegacyImagesToIdb, preloadStateImages } from '../utils/imageStore';
+import { createEmptyData } from '../utils/demoData';
+import {
+  clearAllMediaImages,
+  migrateLegacyImagesToIdb,
+  preloadStateImages,
+} from '../utils/imageStore';
 import {
   STORAGE_KEYS,
-  loadFromStorage,
   loadSliceFromStorage,
   removeFromStorage,
-  saveSliceToStorage,
 } from '../utils/storage';
 
-export { RESET_DEMO_DATA };
+export { CLEAR_ALL_DATA };
 
-// Demo ma'lumotlardan boshlang'ich store strukturasini shakllantirish
-export function buildDemoPreloadedState() {
-  const demo = createDemoData();
+// Bo'sh boshlang'ich store strukturasini shakllantirish
+export function buildEmptyPreloadedState() {
+  const empty = createEmptyData();
   return {
-    children: { items: demo.children },
-    groups: { items: demo.groups },
-    payments: { items: demo.payments },
-    warehouse: { items: demo.warehouseItems, movements: demo.warehouseMovements },
-    attendance: { records: demo.attendanceRecords },
+    children: { items: [] },
+    groups: { items: [] },
+    payments: { items: [] },
+    warehouse: { items: [], movements: [] },
+    attendance: { records: {} },
     staff: {
-      items: demo.staff,
-      attendance: demo.staffAttendance,
+      items: [],
+      attendance: {},
       salaryLogs: [],
     },
-    expenses: { items: demo.expenses },
+    expenses: { items: [] },
     cashbox: {
-      transactions: demo.cashboxTransactions,
-      closings: demo.cashboxClosings,
+      transactions: [],
+      closings: [],
     },
-    menu: { weekMenu: demo.menu, previousWeekMenu: null },
-    lessons: { items: demo.lessons },
-    applications: { items: demo.applications },
-    gallery: { items: demo.gallery },
-    telegram: demo.telegram,
-    settings: demo.settings,
+    menu: { weekMenu: {}, previousWeekMenu: null },
+    lessons: { items: [] },
+    applications: { items: [] },
+    gallery: { items: [] },
+    telegram: empty.telegram,
+    settings: empty.settings,
   };
 }
 
-// Har bir bo'limni alohida localStorage kalitidan yuklash (eski monolit kalitdan migratsiya bilan)
+// Eski v1/v2 demo ma'lumotlari brauzerda qolgan bo'lsa bir marta to'liq tozalash
+function purgeLegacyStorageOnce() {
+  if (typeof window === 'undefined') return;
+  try {
+    if (window.localStorage.getItem(STORAGE_KEYS.RESET_MARKER) === '1') {
+      return;
+    }
+
+    removeFromStorage(STORAGE_KEYS.STATE);
+    const keysToRemove = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (
+        k &&
+        (k.startsWith(STORAGE_KEYS.LEGACY_SLICE_PREFIX) ||
+          k.startsWith(STORAGE_KEYS.SLICE_PREFIX))
+      ) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => removeFromStorage(k));
+    clearAllMediaImages();
+    window.localStorage.setItem(STORAGE_KEYS.RESET_MARKER, '1');
+  } catch {
+    // E'tiborsiz qoldirish
+  }
+}
+
+// Har bir bo'limni alohida localStorage kalitidan yuklash (mavjud bo'lmasa bo'sh holat)
 function loadPreloadedState() {
-  const demoState = buildDemoPreloadedState();
-  const legacySaved = loadFromStorage(STORAGE_KEYS.STATE, null);
+  purgeLegacyStorageOnce();
+  const emptyState = buildEmptyPreloadedState();
   const result = {};
-  let migratedAllLegacy = Boolean(legacySaved && typeof legacySaved === 'object');
 
   PERSISTENT_KEYS.forEach((key) => {
     const sliceSaved = loadSliceFromStorage(key, null);
     if (sliceSaved && typeof sliceSaved === 'object') {
       result[key] =
         key === 'telegram' || key === 'settings'
-          ? { ...demoState[key], ...sliceSaved }
+          ? { ...emptyState[key], ...sliceSaved }
           : sliceSaved;
       return;
     }
 
-    if (legacySaved && typeof legacySaved === 'object' && legacySaved[key]) {
-      const val =
-        key === 'telegram' || key === 'settings'
-          ? { ...demoState[key], ...legacySaved[key] }
-          : legacySaved[key];
-      result[key] = val;
-      const saveRes = saveSliceToStorage(key, val);
-      if (!saveRes.ok) migratedAllLegacy = false;
-      return;
-    }
-
-    result[key] = demoState[key];
+    result[key] = emptyState[key];
   });
-
-  if (legacySaved && migratedAllLegacy) {
-    removeFromStorage(STORAGE_KEYS.STATE);
-  }
 
   return result;
 }
@@ -123,11 +137,21 @@ const appReducer = combineReducers({
 });
 
 const rootReducer = (state, action) => {
-  if (action.type === RESET_DEMO_DATA) {
-    const freshDemo = buildDemoPreloadedState();
+  if (action.type === CLEAR_ALL_DATA) {
+    const empty = buildEmptyPreloadedState();
     return appReducer(
       {
-        ...freshDemo,
+        ...empty,
+        settings: state?.settings || empty.settings,
+        telegram: {
+          ...empty.telegram,
+          botToken: state?.telegram?.botToken || '',
+          chatId: state?.telegram?.chatId || '',
+          toggles: state?.telegram?.toggles || empty.telegram.toggles,
+          templates: state?.telegram?.templates || empty.telegram.templates,
+          defaultPhoto: '',
+          history: [],
+        },
         auth: state?.auth,
         ui: state?.ui,
       },
@@ -183,7 +207,7 @@ export const store = configureStore({
   middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(persistMiddleware),
 });
 
-initTabSync(store, buildDemoPreloadedState);
+initTabSync(store, buildEmptyPreloadedState);
 
 if (typeof window !== 'undefined') {
   preloadStateImages(store.getState())

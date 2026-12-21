@@ -299,46 +299,50 @@ export default function AttendancePage() {
             </span>
           </div>
 
-          <div className="table-wrapper">
-            <table className="data-table" style={{ fontSize: '0.82rem' }}>
-              <thead>
-                <tr>
-                  <th>Bola</th>
-                  {monthlyReport.dayNumbers.map((d) => (
-                    <th key={d} style={{ padding: '8px 6px', textAlign: 'center' }}>{d}</th>
-                  ))}
-                  <th style={{ textAlign: 'right' }}>Foiz</th>
-                </tr>
-              </thead>
-              <tbody>
-                {monthlyReport.rows.map((r) => (
-                  <tr key={r.child.id}>
-                    <td style={{ whiteSpace: 'nowrap', fontWeight: 800 }}>{r.child.fullName}</td>
-                    {r.dayCells.map((cell) => {
-                      const opt = STATUS_OPTIONS.find((o) => o.key === cell.status);
-                      return (
-                        <td
-                          key={cell.day}
-                          style={{
-                            padding: '6px 4px',
-                            textAlign: 'center',
-                            backgroundColor: opt ? opt.bg : undefined,
-                            color: opt ? opt.color : 'var(--text-muted)',
-                            fontWeight: 800,
-                          }}
-                        >
-                          {opt ? opt.short : '·'}
-                        </td>
-                      );
-                    })}
-                    <td style={{ textAlign: 'right', fontWeight: 900, color: 'var(--accent-green)' }}>
-                      {r.percent}%
-                    </td>
+          {monthlyReport.rows.length === 0 ? (
+            <EmptyState title="Bolalar topilmadi" description="Oylik hisobot uchun tanlangan guruhda bolalar mavjud emas." />
+          ) : (
+            <div className="table-wrapper">
+              <table className="data-table" style={{ fontSize: '0.82rem' }}>
+                <thead>
+                  <tr>
+                    <th>Bola</th>
+                    {monthlyReport.dayNumbers.map((d) => (
+                      <th key={d} style={{ padding: '8px 6px', textAlign: 'center' }}>{d}</th>
+                    ))}
+                    <th style={{ textAlign: 'right' }}>Foiz</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {monthlyReport.rows.map((r) => (
+                    <tr key={r.child.id}>
+                      <td style={{ whiteSpace: 'nowrap', fontWeight: 800 }}>{r.child.fullName}</td>
+                      {r.dayCells.map((cell) => {
+                        const opt = STATUS_OPTIONS.find((o) => o.key === cell.status);
+                        return (
+                          <td
+                            key={cell.day}
+                            style={{
+                              padding: '6px 4px',
+                              textAlign: 'center',
+                              backgroundColor: opt ? opt.bg : undefined,
+                              color: opt ? opt.color : 'var(--text-muted)',
+                              fontWeight: 800,
+                            }}
+                          >
+                            {opt ? opt.short : '·'}
+                          </td>
+                        );
+                      })}
+                      <td style={{ textAlign: 'right', fontWeight: 900, color: 'var(--accent-green)' }}>
+                        {r.percent}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>

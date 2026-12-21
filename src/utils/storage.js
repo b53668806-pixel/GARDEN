@@ -1,8 +1,10 @@
 // LocalStorage bilan xavfsiz ishlash, kvota xatosini aniqlash va bo'limlar bo'yicha saqlash yordamchilari
 
 export const STORAGE_KEYS = {
-  STATE: 'gardenkids_app_state_v1', // Eski monolit kalit (migratsiya uchun)
-  SLICE_PREFIX: 'gardenkids_slice_v2_',
+  STATE: 'gardenkids_app_state_v1', // Eski monolit kalit (tozalash uchun)
+  LEGACY_SLICE_PREFIX: 'gardenkids_slice_v2_', // Eski demo ma'lumotlar kaliti (bir martalik tozalash uchun)
+  SLICE_PREFIX: 'gardenkids_slice_v3_',
+  RESET_MARKER: 'gardenkids_clean_v3',
   THEME: 'gardenkids_theme',
   AUTH: 'gardenkids_admin_session', // Eski xavfli kalit (tozalash uchun)
 };

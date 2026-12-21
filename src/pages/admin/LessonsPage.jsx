@@ -206,6 +206,7 @@ export default function LessonsPage() {
                 value={form.groupId}
                 onChange={(e) => setForm({ ...form, groupId: e.target.value })}
               >
+                <option value="">Guruhni tanlang</option>
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
@@ -237,6 +238,7 @@ export default function LessonsPage() {
                 value={form.teacherId}
                 onChange={(e) => setForm({ ...form, teacherId: e.target.value })}
               >
+                <option value="">Tanlanmagan</option>
                 {staff.map((s) => (
                   <option key={s.id} value={s.id}>{s.fullName}</option>
                 ))}
