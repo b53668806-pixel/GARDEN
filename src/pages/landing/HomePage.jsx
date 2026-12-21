@@ -22,7 +22,6 @@ import AnimatedCounter from '../../components/AnimatedCounter';
 import FormField from '../../components/FormField';
 import { dispatchMutation } from '../../app/persistMiddleware';
 import { addApplication } from '../../features/applications/applicationsSlice';
-import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { formatPhoneInput, getTodayWeekdayKey, UZ_WEEKDAYS } from '../../utils/formatters';
 import { isChildArchived } from '../../utils/finance';
@@ -157,7 +156,6 @@ export default function HomePage() {
     setSubmitting(true);
     try {
       setErrors({});
-      const selectedGroup = groups.find((g) => g.id === form.groupId);
 
       const saveRes = dispatchMutation(
         dispatch,
@@ -170,21 +168,6 @@ export default function HomePage() {
 
       setSubmitted(true);
       dispatch(addToast({ message: "Arizangiz muvaffaqiyatli yuborildi! Tez orada bog'lanamiz.", type: 'success' }));
-
-      await dispatch(
-        dispatchTelegramNotification({
-          eventKey: 'onApplication',
-          eventLabel: 'Yangi ariza',
-          variables: {
-            ota_ona: form.parentName,
-            telefon: form.phone,
-            bola: form.childName,
-            yosh: form.childAge,
-            guruh: selectedGroup?.name || 'Tanlanmagan',
-            izoh: form.note || '—',
-          },
-        })
-      );
 
       setForm({
         parentName: '',
@@ -696,11 +679,14 @@ export default function HomePage() {
                       {groups.length === 0 ? (
                         <option value="">Hozircha guruhlar mavjud emas</option>
                       ) : (
-                        groups.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.name} ({g.ageRange})
-                          </option>
-                        ))
+                        groups.map((g) => {
+                          const meta = g.branch || g.ageRange;
+                          return (
+                            <option key={g.id} value={g.id}>
+                              {meta ? `${g.name} (${meta})` : g.name}
+                            </option>
+                          );
+                        })
                       )}
                     </select>
                   </FormField>

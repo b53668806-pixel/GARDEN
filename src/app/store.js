@@ -13,7 +13,6 @@ import menuReducer from '../features/menu/menuSlice';
 import lessonsReducer from '../features/lessons/lessonsSlice';
 import applicationsReducer from '../features/applications/applicationsSlice';
 import galleryReducer from '../features/gallery/gallerySlice';
-import telegramReducer from '../features/telegram/telegramSlice';
 import settingsReducer from '../features/settings/settingsSlice';
 import { persistMiddleware } from './persistMiddleware';
 import {
@@ -62,7 +61,6 @@ export function buildEmptyPreloadedState() {
     lessons: { items: [] },
     applications: { items: [] },
     gallery: { items: [] },
-    telegram: empty.telegram,
     settings: empty.settings,
   };
 }
@@ -105,7 +103,7 @@ function loadPreloadedState() {
     const sliceSaved = loadSliceFromStorage(key, null);
     if (sliceSaved && typeof sliceSaved === 'object') {
       result[key] =
-        key === 'telegram' || key === 'settings'
+        key === 'settings'
           ? { ...emptyState[key], ...sliceSaved }
           : sliceSaved;
       return;
@@ -132,7 +130,6 @@ const appReducer = combineReducers({
   lessons: lessonsReducer,
   applications: applicationsReducer,
   gallery: galleryReducer,
-  telegram: telegramReducer,
   settings: settingsReducer,
 });
 
@@ -143,15 +140,6 @@ const rootReducer = (state, action) => {
       {
         ...empty,
         settings: state?.settings || empty.settings,
-        telegram: {
-          ...empty.telegram,
-          botToken: state?.telegram?.botToken || '',
-          chatId: state?.telegram?.chatId || '',
-          toggles: state?.telegram?.toggles || empty.telegram.toggles,
-          templates: state?.telegram?.templates || empty.telegram.templates,
-          defaultPhoto: '',
-          history: [],
-        },
         auth: state?.auth,
         ui: state?.ui,
       },

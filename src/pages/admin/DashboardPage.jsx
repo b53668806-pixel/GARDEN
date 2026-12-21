@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -12,6 +12,8 @@ import {
   ClipboardList,
   Package,
   ArrowRight,
+  Zap,
+  UserPlus,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -26,12 +28,16 @@ import {
 } from 'recharts';
 import StatCard from '../../components/StatCard';
 import PageHeader from '../../components/PageHeader';
+import ChildFormModal from './ChildFormModal';
+import QuickChildModal from './QuickChildModal';
 import { formatCurrency, formatDate, formatMonth, UZ_MONTHS } from '../../utils/formatters';
 import { getAllDebtors, isChildArchived } from '../../utils/finance';
 
 // Admin bosh sahifa: asosiy ko'rsatkichlar, ogohlantirishlar, grafiklar va so'nggi yozuvlar
 export default function DashboardPage() {
   const navigate = useNavigate();
+  const [quickChildOpen, setQuickChildOpen] = useState(false);
+  const [fullChildOpen, setFullChildOpen] = useState(false);
   const allChildren = useSelector((state) => state.children.items);
   const children = useMemo(() => allChildren.filter((c) => !isChildArchived(c)), [allChildren]);
   const payments = useSelector((state) => state.payments.items);
@@ -132,6 +138,26 @@ export default function DashboardPage() {
       <PageHeader
         title="Boshqaruv paneli"
         subtitle={`Bugungi sana: ${formatDate(todayStr)} — bog'cha bo'yicha umumiy holat`}
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setQuickChildOpen(true)}
+            >
+              <Zap size={17} />
+              <span>Tez bola qo&apos;shish</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setFullChildOpen(true)}
+            >
+              <UserPlus size={17} />
+              <span>Oddiy bola qo&apos;shish</span>
+            </button>
+          </>
+        }
       />
 
       {/* Kamayib qolgan ombor mahsulotlari haqida ogohlantirish */}
@@ -405,6 +431,15 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      <QuickChildModal
+        isOpen={quickChildOpen}
+        onClose={() => setQuickChildOpen(false)}
+      />
+      <ChildFormModal
+        isOpen={fullChildOpen}
+        onClose={() => setFullChildOpen(false)}
+      />
     </div>
   );
 }

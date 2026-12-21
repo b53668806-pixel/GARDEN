@@ -135,11 +135,13 @@ export default function ChildDetailPage() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <h1 style={{ fontSize: '1.55rem', fontWeight: 900 }}>{child.fullName}</h1>
                 <span className="badge badge-blue">{group?.name || 'Guruhsiz'}</span>
-                <span className="badge badge-neutral">{calculateAge(child.birthDate)} yosh</span>
+                {child.birthDate && (
+                  <span className="badge badge-neutral">{calculateAge(child.birthDate)} yosh</span>
+                )}
                 {isChildArchived(child) && <span className="badge badge-red">Arxivda</span>}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 10, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                <span>Ota-ona: <strong>{child.parentName}</strong></span>
+                <span>Ota-ona: <strong>{child.parentName || '—'}</strong></span>
                 <a href={`tel:${child.parentPhone?.replace(/\s/g, '')}`} style={{ color: 'var(--accent-blue)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <Phone size={14} /> {child.parentPhone}
                 </a>
@@ -201,8 +203,14 @@ export default function ChildDetailPage() {
               <h4 style={{ fontWeight: 800, marginBottom: 12 }}>Shaxsiy ma&apos;lumotlar</h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9, fontSize: '0.92rem' }}>
                 <div>Tug&apos;ilgan sana: <strong>{formatDate(child.birthDate)}</strong></div>
-                <div>Jinsi: <strong>{child.gender}</strong></div>
-                <div>Guruh: <strong>{group?.name || '—'} ({group?.ageRange || '—'})</strong></div>
+                <div>Jinsi: <strong>{child.gender || '—'}</strong></div>
+                <div>
+                  Guruh:{' '}
+                  <strong>
+                    {group?.name || '—'}
+                    {group?.branch || group?.ageRange ? ` (${group.branch || group.ageRange})` : ''}
+                  </strong>
+                </div>
                 <div>Asosiy tarif: <strong>{formatCurrency(child.monthlyFee)}</strong></div>
                 <div>Chegirma: <strong>{child.discountPercent || 0}%</strong></div>
               </div>
@@ -211,7 +219,7 @@ export default function ChildDetailPage() {
             <div style={{ padding: 16, borderRadius: 16, backgroundColor: 'var(--bg-elevated)' }}>
               <h4 style={{ fontWeight: 800, marginBottom: 12 }}>Kontakt va sog&apos;liq</h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9, fontSize: '0.92rem' }}>
-                <div>Ota-ona: <strong>{child.parentName}</strong></div>
+                <div>Ota-ona: <strong>{child.parentName || '—'}</strong></div>
                 <div>Telefon: <strong>{child.parentPhone}</strong></div>
                 {child.extraPhone && <div>Qo&apos;shimcha tel: <strong>{child.extraPhone}</strong></div>}
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Download, Eye, Edit2, Archive, RotateCcw, Trash2 } from 'lucide-react';
+import { Plus, Download, Eye, Edit2, Archive, RotateCcw, Trash2, Zap } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import DataTable from '../../components/DataTable';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { dispatchMutation } from '../../app/persistMiddleware';
 import StoredImage from '../../components/StoredImage';
 import ChildFormModal from './ChildFormModal';
+import QuickChildModal from './QuickChildModal';
 import { archiveChild, deleteChild, restoreChild } from '../../features/children/childrenSlice';
 import { addToast, clearChildDraftFromApplication } from '../../features/ui/uiSlice';
 import { calculateChildLedger, isChildArchived } from '../../utils/finance';
@@ -28,6 +29,7 @@ export default function ChildrenPage() {
   const [groupFilter, setGroupFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [modalOpen, setModalOpen] = useState(false);
+  const [quickModalOpen, setQuickModalOpen] = useState(false);
   const [editingChild, setEditingChild] = useState(null);
   const [draftData, setDraftData] = useState(null);
   const [archivingChild, setArchivingChild] = useState(null);
@@ -128,7 +130,7 @@ export default function ChildrenPage() {
               {row.archived && <span className="badge badge-neutral">Arxiv</span>}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              {row.gender} • {row.parentName}
+              {[row.gender, row.parentName].filter(Boolean).join(' • ') || "Tez ro'yxatga olingan"}
             </div>
           </div>
         </div>
@@ -142,7 +144,7 @@ export default function ChildrenPage() {
     {
       key: 'age',
       label: 'Yosh',
-      render: (row) => <span>{row.age} yosh</span>,
+      render: (row) => <span>{row.birthDate ? `${row.age} yosh` : '—'}</span>,
     },
     {
       key: 'parentPhone',
@@ -264,6 +266,14 @@ export default function ChildrenPage() {
             </button>
             <button
               type="button"
+              className="btn btn-info"
+              onClick={() => setQuickModalOpen(true)}
+            >
+              <Zap size={17} />
+              <span>Tez bola qo&apos;shish</span>
+            </button>
+            <button
+              type="button"
               className="btn btn-primary"
               onClick={() => {
                 setEditingChild(null);
@@ -272,7 +282,7 @@ export default function ChildrenPage() {
               }}
             >
               <Plus size={18} />
-              <span>Bola qo&apos;shish</span>
+              <span>Oddiy bola qo&apos;shish</span>
             </button>
           </>
         }
@@ -329,6 +339,11 @@ export default function ChildrenPage() {
             </select>
           </>
         }
+      />
+
+      <QuickChildModal
+        isOpen={quickModalOpen}
+        onClose={() => setQuickModalOpen(false)}
       />
 
       <ChildFormModal

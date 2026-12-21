@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
 import { ChevronLeft, ChevronRight, X, Image as ImageIcon } from 'lucide-react';
 import ScrollReveal from '../../components/ScrollReveal';
@@ -98,93 +99,95 @@ export default function GalleryPage() {
       </div>
 
       {/* Katta ko'rinish (Lightbox) */}
-      {activeItem && (
-        <div
-          className="modal-backdrop"
-          style={{ zIndex: 1500 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setLightboxIndex(null);
-          }}
-        >
+      {activeItem &&
+        createPortal(
           <div
-            style={{
-              position: 'relative',
-              maxWidth: 920,
-              width: '100%',
-              backgroundColor: 'var(--bg-card)',
-              borderRadius: 'var(--radius-xl)',
-              padding: 18,
-              border: '1px solid var(--border-strong)',
+            className="modal-backdrop"
+            style={{ zIndex: 1500 }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setLightboxIndex(null);
             }}
           >
             <div
               style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: 12,
+                position: 'relative',
+                maxWidth: 920,
+                width: '100%',
+                backgroundColor: 'var(--bg-card)',
+                borderRadius: 'var(--radius-xl)',
+                padding: 18,
+                border: '1px solid var(--border-strong)',
               }}
             >
-              <div>
-                <span className="badge badge-yellow">{activeItem.category}</span>
-                <h3 style={{ fontWeight: 800, marginTop: 4 }}>{activeItem.title}</h3>
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setLightboxIndex(null)}
-                aria-label="Yopish"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div style={{ position: 'relative' }}>
-              <StoredImage
-                src={activeItem.url}
-                fallback={getFallbackAvatar(activeItem.title)}
-                alt={activeItem.title}
+              <div
                 style={{
-                  width: '100%',
-                  maxHeight: '68vh',
-                  objectFit: 'contain',
-                  borderRadius: 16,
-                  backgroundColor: 'var(--bg-primary)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 12,
                 }}
-              />
-            </div>
+              >
+                <div>
+                  <span className="badge badge-yellow">{activeItem.category}</span>
+                  <h3 style={{ fontWeight: 800, marginTop: 4 }}>{activeItem.title}</h3>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setLightboxIndex(null)}
+                  aria-label="Yopish"
+                >
+                  <X size={18} />
+                </button>
+              </div>
 
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginTop: 14,
-              }}
-            >
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setLightboxIndex((lightboxIndex - 1 + filtered.length) % filtered.length)}
+              <div style={{ position: 'relative' }}>
+                <StoredImage
+                  src={activeItem.url}
+                  fallback={getFallbackAvatar(activeItem.title)}
+                  alt={activeItem.title}
+                  style={{
+                    width: '100%',
+                    maxHeight: '68vh',
+                    objectFit: 'contain',
+                    borderRadius: 16,
+                    backgroundColor: 'var(--bg-primary)',
+                  }}
+                />
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginTop: 14,
+                }}
               >
-                <ChevronLeft size={18} />
-                Oldingi
-              </button>
-              <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                {lightboxIndex + 1} / {filtered.length}
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setLightboxIndex((lightboxIndex + 1) % filtered.length)}
-              >
-                Keyingi
-                <ChevronRight size={18} />
-              </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setLightboxIndex((lightboxIndex - 1 + filtered.length) % filtered.length)}
+                >
+                  <ChevronLeft size={18} />
+                  Oldingi
+                </button>
+                <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
+                  {lightboxIndex + 1} / {filtered.length}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setLightboxIndex((lightboxIndex + 1) % filtered.length)}
+                >
+                  Keyingi
+                  <ChevronRight size={18} />
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

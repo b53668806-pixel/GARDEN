@@ -37,7 +37,7 @@ function normalizeSliceForHydration(key, rawValue, defaultState) {
   if (!rawValue || typeof rawValue !== 'object') {
     return defaultState[key];
   }
-  if (key === 'telegram' || key === 'settings') {
+  if (key === 'settings') {
     return { ...defaultState[key], ...rawValue };
   }
   return rawValue;

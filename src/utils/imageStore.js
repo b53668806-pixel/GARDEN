@@ -297,7 +297,6 @@ export function collectImageRefsFromState(state) {
   (state?.staff?.items || []).forEach((s) => push(s.photo));
   (state?.gallery?.items || []).forEach((g) => push(g.url));
   (state?.expenses?.items || []).forEach((e) => push(e.receiptImage));
-  push(state?.telegram?.defaultPhoto);
   return refs;
 }
 
@@ -364,27 +363,6 @@ export async function migrateLegacyImagesToIdb(state) {
         }))
       ),
     };
-  }
-
-  const hasDataPhotoInHistory = (state?.telegram?.history || []).some(
-    (h) => String(h.photo || '').startsWith('data:image/') || isIdbImageRef(h.photo)
-  );
-  const hasDataDefaultPhoto = String(state?.telegram?.defaultPhoto || '').startsWith('data:image/');
-
-  if (hasDataDefaultPhoto || hasDataPhotoInHistory) {
-    const nextDefaultPhoto = await migrateField(state.telegram.defaultPhoto);
-    const nextHistory = (state.telegram.history || []).map((h) => ({
-      ...h,
-      photo: h.photo && /^https?:\/\//i.test(h.photo) ? h.photo : '',
-    }));
-    if (nextDefaultPhoto !== state.telegram.defaultPhoto || hasDataPhotoInHistory) {
-      changed = true;
-      patches.telegram = {
-        ...state.telegram,
-        defaultPhoto: nextDefaultPhoto,
-        history: nextHistory,
-      };
-    }
   }
 
   return changed ? patches : null;

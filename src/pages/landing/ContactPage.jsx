@@ -5,7 +5,6 @@ import ScrollReveal from '../../components/ScrollReveal';
 import FormField from '../../components/FormField';
 import { dispatchMutation } from '../../app/persistMiddleware';
 import { addApplication } from '../../features/applications/applicationsSlice';
-import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { formatPhoneInput } from '../../utils/formatters';
 import { validateForm } from '../../utils/validators';
@@ -60,21 +59,6 @@ export default function ContactPage() {
       if (!saveRes.ok) return;
       setSent(true);
       dispatch(addToast({ message: "Xabaringiz yuborildi! Tez orada javob beramiz.", type: 'success' }));
-
-      await dispatch(
-        dispatchTelegramNotification({
-          eventKey: 'onApplication',
-          eventLabel: 'Bog‘lanish xabari',
-          variables: {
-            ota_ona: form.parentName,
-            telefon: form.phone,
-            bola: form.childName || 'Aloqa formasi',
-            yosh: form.childAge || '—',
-            guruh: 'Aloqa sahifasi',
-            izoh: form.note,
-          },
-        })
-      );
 
       setForm({ parentName: '', phone: '', childName: '', childAge: '3', note: '' });
     } finally {

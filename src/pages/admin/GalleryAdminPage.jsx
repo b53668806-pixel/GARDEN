@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Trash2, Edit2, Upload, Image as ImageIcon, Send } from 'lucide-react';
+import { Plus, Trash2, Edit2, Upload, Image as ImageIcon } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import Modal from '../../components/Modal';
 import FormField from '../../components/FormField';
@@ -9,7 +9,6 @@ import EmptyState from '../../components/EmptyState';
 import { dispatchMutation } from '../../app/persistMiddleware';
 import StoredImage from '../../components/StoredImage';
 import { addGalleryItem, updateGalleryItem, deleteGalleryItem } from '../../features/gallery/gallerySlice';
-import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { getFallbackAvatar } from '../../utils/formatters';
 import { saveUploadedImage } from '../../utils/imageStore';
@@ -109,28 +108,6 @@ export default function GalleryAdminPage() {
                 <span className="badge badge-blue" style={{ marginBottom: 8 }}>{item.category}</span>
                 <h4 style={{ fontWeight: 800, marginBottom: 12 }}>{item.title}</h4>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn-info btn-sm"
-                    title="Telegramga yuborish"
-                    onClick={async () => {
-                      const res = await dispatch(
-                        dispatchTelegramNotification({
-                          eventKey: 'custom',
-                          eventLabel: 'Galereya rasmi',
-                          photo: item.url,
-                          customText: `<b>${item.title}</b>\nKategoriya: ${item.category}`,
-                        })
-                      );
-                      if (res.ok) {
-                        dispatch(addToast({ message: `"${item.title}" Telegramga yuborildi`, type: 'success' }));
-                      } else {
-                        dispatch(addToast({ message: res.error || "Telegramga yuborilmadi", type: 'warning' }));
-                      }
-                    }}
-                  >
-                    <Send size={14} />
-                  </button>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => openModal(item)}>
                     <Edit2 size={14} />
                   </button>

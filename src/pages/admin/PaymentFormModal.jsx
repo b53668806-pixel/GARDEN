@@ -6,7 +6,6 @@ import FormField from '../../components/FormField';
 import { dispatchMutation } from '../../app/persistMiddleware';
 import { addPayment, updatePayment } from '../../features/payments/paymentsSlice';
 import { isCashDateClosed } from '../../features/cashbox/cashboxSlice';
-import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import {
   calculateChildLedger,
@@ -138,20 +137,6 @@ export default function PaymentFormModal({
         const saveRes = dispatchMutation(dispatch, addPayment(payload));
         if (!saveRes.ok) return;
         dispatch(addToast({ message: "To'lov qabul qilindi va kassaga kirim yozildi", type: 'success' }));
-
-        await dispatch(
-          dispatchTelegramNotification({
-            eventKey: 'onPayment',
-            eventLabel: "To'lov qabul qilindi",
-            variables: {
-              bola: childName,
-              oy: formatMonth(form.month),
-              summa: formatCurrency(payload.amount),
-              turi: form.type,
-              sana: formatDate(form.date),
-            },
-          })
-        );
       }
 
       onClose();

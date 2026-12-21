@@ -13,7 +13,6 @@ export const PERSISTENT_KEYS = [
   'lessons',
   'applications',
   'gallery',
-  'telegram',
   'settings',
 ];
 

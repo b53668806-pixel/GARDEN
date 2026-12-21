@@ -93,7 +93,6 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
     const errs = validateForm(form, {
       fullName: { required: true, requiredMessage: 'Bola ism-familiyasini kiriting' },
       birthDate: { required: true, requiredMessage: "Tug'ilgan sanani kiriting" },
-      groupId: { required: true, requiredMessage: 'Guruhni tanlang' },
       parentName: { required: true, requiredMessage: 'Ota-ona ismini kiriting' },
       parentPhone: { required: true, phone: true },
       extraPhone: { phone: true },
@@ -175,7 +174,7 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
             </select>
           </FormField>
 
-          <FormField label="Guruh" required error={errors.groupId}>
+          <FormField label="Guruh" error={errors.groupId}>
             <select
               className={`form-control ${errors.groupId ? 'form-control-error' : ''}`}
               value={form.groupId}
@@ -188,12 +187,17 @@ export default function ChildFormModal({ isOpen, onClose, editingChild = null, d
                 }));
               }}
             >
-              <option value="">Guruhni tanlang</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name} ({g.ageRange})
-                </option>
-              ))}
+              <option value="">
+                {groups.length === 0 ? 'Guruhsiz (hali guruh yaratilmagan)' : 'Guruhsiz / Tanlang'}
+              </option>
+              {groups.map((g) => {
+                const meta = g.branch || g.ageRange;
+                return (
+                  <option key={g.id} value={g.id}>
+                    {meta ? `${g.name} (${meta})` : g.name}
+                  </option>
+                );
+              })}
             </select>
           </FormField>
 

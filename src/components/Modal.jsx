@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
-// Qayta ishlatiluvchi modal oyna komponenti
+// Qayta ishlatiluvchi modal oyna komponenti (portal orqali to'g'ridan-to'g'ri body ichida ochiladi)
 export default function Modal({
   isOpen,
   onClose,
@@ -33,7 +34,7 @@ export default function Modal({
     xl: 940,
   };
 
-  return (
+  const modalContent = (
     <div
       className="modal-backdrop"
       onMouseDown={(e) => {
@@ -52,8 +53,9 @@ export default function Modal({
             alignItems: 'flex-start',
             justifyContent: 'space-between',
             gap: 12,
-            padding: '20px 24px',
+            padding: '18px 24px',
             borderBottom: '1px solid var(--border-color)',
+            flexShrink: 0,
           }}
         >
           <div>
@@ -69,13 +71,15 @@ export default function Modal({
             onClick={onClose}
             className="btn btn-ghost btn-sm"
             aria-label="Yopish"
-            style={{ padding: 6 }}
+            style={{ padding: 6, flexShrink: 0 }}
           >
             <X size={20} />
           </button>
         </div>
 
-        <div style={{ padding: '20px 24px' }}>{children}</div>
+        <div className="modal-body" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1, minHeight: 0 }}>
+          {children}
+        </div>
 
         {footer && (
           <div
@@ -89,6 +93,7 @@ export default function Modal({
               backgroundColor: 'var(--bg-elevated)',
               borderBottomLeftRadius: 'var(--radius-xl)',
               borderBottomRightRadius: 'var(--radius-xl)',
+              flexShrink: 0,
             }}
           >
             {footer}
@@ -97,4 +102,7 @@ export default function Modal({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modalContent;
+  return createPortal(modalContent, document.body);
 }

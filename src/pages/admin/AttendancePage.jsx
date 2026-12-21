@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import dayjs from 'dayjs';
-import { Check, X, ThermometerSun, Clock4, Send, Save, Download } from 'lucide-react';
+import { Check, X, ThermometerSun, Clock4, Save, Download } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import EmptyState from '../../components/EmptyState';
 import { dispatchMutation } from '../../app/persistMiddleware';
 import { saveDayAttendance } from '../../features/attendance/attendanceSlice';
-import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { formatDate, formatMonth } from '../../utils/formatters';
 import { isChildArchived } from '../../utils/finance';
@@ -19,7 +18,7 @@ const STATUS_OPTIONS = [
   { key: 'uzrli', label: 'Uzrli', short: 'U', btnClass: 'btn-info', color: 'var(--accent-blue)', bg: 'var(--accent-blue-soft)' },
 ];
 
-// Bolalar davomati sahifasi: kunlik tezkor belgilash, Telegram xabar va oylik matritsa hisobot
+// Bolalar davomati sahifasi: kunlik tezkor belgilash va oylik matritsa hisobot
 export default function AttendancePage() {
   const dispatch = useDispatch();
   const allChildren = useSelector((state) => state.children.items);
@@ -59,28 +58,6 @@ export default function AttendancePage() {
     const res = dispatchMutation(dispatch, saveDayAttendance({ date, entries: draftEntries }));
     if (!res.ok) return;
     dispatch(addToast({ message: `${formatDate(date)} kunlik davomat saqlandi`, type: 'success' }));
-  };
-
-  const handleNotifyAbsent = async (child) => {
-    const res = await dispatch(
-      dispatchTelegramNotification({
-        eventKey: 'onAbsent',
-        eventLabel: 'Kelmagan bola xabari',
-        photo: child.photo || '',
-        variables: {
-          ota_ona: child.parentName,
-          bola: child.fullName,
-          sana: formatDate(date),
-        },
-      })
-    );
-    if (res.ok) {
-      dispatch(addToast({ message: `${child.fullName} ota-onasiga Telegram xabar yuborildi`, type: 'success' }));
-    } else if (res.disabled) {
-      dispatch(addToast({ message: "Telegram bo'limida davomat xabari o'chirilgan", type: 'warning' }));
-    } else {
-      dispatch(addToast({ message: res.error || "Telegram xabar yuborilmadi", type: 'warning' }));
-    }
   };
 
   // Oylik hisobot matritsasi (Bola x Kunlar)
@@ -137,7 +114,7 @@ export default function AttendancePage() {
     <div>
       <PageHeader
         title="Davomat"
-        subtitle="Kunlik davomatni belgilash, Telegram xabarnoma va oylik hisobot"
+        subtitle="Kunlik davomatni belgilash va oylik hisobot"
       />
 
       <div className="tabs-bar">
@@ -203,7 +180,6 @@ export default function AttendancePage() {
                     <th>Bola</th>
                     <th>Ota-ona</th>
                     <th>Holat</th>
-                    <th style={{ textAlign: 'right' }}>Telegram</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -213,7 +189,7 @@ export default function AttendancePage() {
                       <tr key={ch.id}>
                         <td><strong>{ch.fullName}</strong></td>
                         <td style={{ color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
-                          {ch.parentName} ({ch.parentPhone})
+                          {[ch.parentName, ch.parentPhone].filter(Boolean).join(' • ') || '—'}
                         </td>
                         <td>
                           <div style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 6 }}>
@@ -237,20 +213,6 @@ export default function AttendancePage() {
                               );
                             })}
                           </div>
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          {currentStatus === 'kelmadi' ? (
-                            <button
-                              type="button"
-                              className="btn btn-info btn-sm"
-                              onClick={() => handleNotifyAbsent(ch)}
-                            >
-                              <Send size={13} />
-                              <span>Xabar</span>
-                            </button>
-                          ) : (
-                            <span style={{ color: 'var(--text-muted)' }}>—</span>
-                          )}
                         </td>
                       </tr>
                     );

@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Phone, Send, CreditCard, Download, AlertCircle } from 'lucide-react';
+import { Phone, CreditCard, Download, AlertCircle } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import DataTable from '../../components/DataTable';
 import PaymentFormModal from './PaymentFormModal';
-import { dispatchTelegramNotification } from '../../features/telegram/telegramSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import { getAllDebtors } from '../../utils/finance';
 import { formatCurrency } from '../../utils/formatters';
@@ -17,7 +16,6 @@ export default function DebtorsPage() {
   const children = useSelector((state) => state.children.items);
   const groups = useSelector((state) => state.groups.items);
   const payments = useSelector((state) => state.payments.items);
-  const settings = useSelector((state) => state.settings);
 
   const [groupFilter, setGroupFilter] = useState('all');
   const [payingDebtor, setPayingDebtor] = useState(null);
@@ -43,30 +41,6 @@ export default function DebtorsPage() {
   }, [debtors, groupFilter]);
 
   const totalDebtSum = filteredDebtors.reduce((s, d) => s + d.totalDebt, 0);
-
-  const handleSendTelegram = async (row) => {
-    const res = await dispatch(
-      dispatchTelegramNotification({
-        eventKey: 'onDebtorReminder',
-        eventLabel: 'Qarzdorlik eslatmasi',
-        photo: row.child.photo || '',
-        variables: {
-          ota_ona: row.parentName,
-          bola: row.childName,
-          qarz: formatCurrency(row.totalDebt),
-          telefon: settings.phone,
-        },
-      })
-    );
-
-    if (res.ok) {
-      dispatch(addToast({ message: `${row.childName} bo'yicha Telegram eslatma yuborildi`, type: 'success' }));
-    } else if (res.disabled) {
-      dispatch(addToast({ message: "Telegram bo'limida qarzdorlar xabari o'chirilgan", type: 'warning' }));
-    } else {
-      dispatch(addToast({ message: res.error || "Telegram xabar yuborilmadi", type: 'warning' }));
-    }
-  };
 
   const handleExport = () => {
     const rows = filteredDebtors.map((d, i) => ({
@@ -95,7 +69,7 @@ export default function DebtorsPage() {
             {row.isArchived && <span className="badge badge-neutral">Arxiv</span>}
           </div>
           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            {row.parentName} • {row.parentPhone}
+            {[row.parentName, row.parentPhone].filter(Boolean).join(' • ') || '—'}
           </div>
         </div>
       ),
@@ -125,15 +99,6 @@ export default function DebtorsPage() {
       align: 'right',
       render: (row) => (
         <div style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          <button
-            type="button"
-            className="btn btn-info btn-sm"
-            title="Telegram orqali eslatma yuborish"
-            onClick={() => handleSendTelegram(row)}
-          >
-            <Send size={14} />
-            <span>Telegram</span>
-          </button>
           <a
             href={`tel:${row.parentPhone?.replace(/\s/g, '')}`}
             className="btn btn-secondary btn-sm"

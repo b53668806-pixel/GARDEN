@@ -28,7 +28,6 @@ const LessonsPage = lazy(() => import('./pages/admin/LessonsPage'));
 const StaffAdminPage = lazy(() => import('./pages/admin/StaffAdminPage'));
 const ExpensesPage = lazy(() => import('./pages/admin/ExpensesPage'));
 const AttendancePage = lazy(() => import('./pages/admin/AttendancePage'));
-const TelegramPage = lazy(() => import('./pages/admin/TelegramPage'));
 const CashboxPage = lazy(() => import('./pages/admin/CashboxPage'));
 const ApplicationsPage = lazy(() => import('./pages/admin/ApplicationsPage'));
 const GalleryAdminPage = lazy(() => import('./pages/admin/GalleryAdminPage'));
@@ -101,7 +100,6 @@ export default function App() {
             <Route path="staff" element={<StaffAdminPage />} />
             <Route path="expenses" element={<ExpensesPage />} />
             <Route path="attendance" element={<AttendancePage />} />
-            <Route path="telegram" element={<TelegramPage />} />
             <Route path="cashbox" element={<CashboxPage />} />
             <Route path="applications" element={<ApplicationsPage />} />
             <Route path="gallery" element={<GalleryAdminPage />} />

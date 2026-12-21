@@ -1,30 +1,5 @@
 // Tizimning bo'sh boshlang'ich holati va standart sozlamalari (barcha bo'limlar noldan boshlanadi)
 export function createEmptyData() {
-  // Telegram Bot sozlamalari (token va chat ID admin paneldan kiritiladi)
-  const telegram = {
-    botToken: '',
-    chatId: '',
-    defaultPhoto: '',
-    attachPhoto: true,
-    toggles: {
-      onApplication: true,
-      onPayment: true,
-      onDebtorReminder: true,
-      onAbsent: true,
-    },
-    templates: {
-      onApplication:
-        "<b>Yangi ariza!</b>\nOta-ona: {ota_ona}\nTelefon: {telefon}\nBola: {bola} ({yosh} yosh)\nGuruh: {guruh}\nIzoh: {izoh}",
-      onPayment:
-        "<b>To'lov qabul qilindi!</b>\nBola: {bola}\nOy: {oy}\nSumma: {summa}\nTuri: {turi}\nSana: {sana}",
-      onDebtorReminder:
-        "<b>Qarzdorlik eslatmasi</b>\nHurmatli {ota_ona}, {bola} uchun jami qarzdorlik: {qarz}.\nTo'lovni amalga oshirishingizni so'raymiz. Tel: {telefon}",
-      onAbsent:
-        "<b>Davomat xabari</b>\nHurmatli {ota_ona}, bugun ({sana}) {bola} bog'chaga kelmadi. Sababini ma'lum qilishingizni so'raymiz.",
-    },
-    history: [],
-  };
-
   // Umumiy bog'cha va landing sahifa sozlamalari
   const settings = {
     name: 'GARDENKIDS',
@@ -101,7 +76,6 @@ export function createEmptyData() {
     attendanceRecords: {},
     staffAttendance: {},
     applications: [],
-    telegram,
     settings,
   };
 }

@@ -15,7 +15,6 @@ import {
   Users,
   Receipt,
   CheckSquare,
-  Send,
   Wallet,
   ClipboardList,
   Image as ImageIcon,
@@ -69,7 +68,6 @@ export default function AdminLayout() {
       { to: '/admin/cashbox', label: 'Kassa', icon: Wallet },
       { to: '/admin/applications', label: 'Arizalar', icon: ClipboardList, badgeCount: newAppsCount },
       { to: '/admin/gallery', label: 'Galereya', icon: ImageIcon },
-      { to: '/admin/telegram', label: 'Telegram bot', icon: Send },
       { to: '/admin/settings', label: 'Sozlamalar', icon: Settings },
     ],
     [newAppsCount, lowStockCount]
@@ -90,7 +88,11 @@ export default function AdminLayout() {
     if (!q) return [];
     const results = [];
     children
-      .filter((c) => !isChildArchived(c) && (c.fullName.toLowerCase().includes(q) || c.parentPhone.includes(q)))
+      .filter(
+        (c) =>
+          !isChildArchived(c) &&
+          ((c.fullName || '').toLowerCase().includes(q) || (c.parentPhone || '').includes(q))
+      )
       .slice(0, 4)
       .forEach((c) => {
         results.push({ id: c.id, label: c.fullName, type: 'Bola', path: `/admin/children/${c.id}` });

@@ -23,7 +23,6 @@ export default function GroupsPage() {
   const groups = useSelector((state) => state.groups.items);
   const allChildren = useSelector((state) => state.children.items);
   const children = useMemo(() => allChildren.filter((c) => !isChildArchived(c)), [allChildren]);
-  const staff = useSelector((state) => state.staff.items);
 
   const [selectedGroupId, setSelectedGroupId] = useState(groups[0]?.id || null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -34,15 +33,10 @@ export default function GroupsPage() {
 
   const [form, setForm] = useState({
     name: '',
-    ageRange: '3–4 yosh',
-    teacherId: '',
-    assistantId: '',
-    capacity: 16,
-    color: '#FFC145',
+    branch: '',
   });
   const [errors, setErrors] = useState({});
 
-  const staffMap = useMemo(() => new Map(staff.map((s) => [s.id, s])), [staff]);
   const selectedGroup = groups.find((g) => g.id === selectedGroupId) || groups[0] || null;
   const groupChildren = useMemo(
     () => (selectedGroup ? children.filter((c) => c.groupId === selectedGroup.id) : []),
@@ -53,11 +47,7 @@ export default function GroupsPage() {
     setEditingGroup(null);
     setForm({
       name: '',
-      ageRange: '3–4 yosh',
-      teacherId: staff[0]?.id || '',
-      assistantId: staff[1]?.id || '',
-      capacity: 15,
-      color: '#FFC145',
+      branch: '',
     });
     setErrors({});
     setModalOpen(true);
@@ -66,12 +56,8 @@ export default function GroupsPage() {
   const openEditModal = (grp) => {
     setEditingGroup(grp);
     setForm({
-      name: grp.name,
-      ageRange: grp.ageRange,
-      teacherId: grp.teacherId || '',
-      assistantId: grp.assistantId || '',
-      capacity: grp.capacity,
-      color: grp.color || '#FFC145',
+      name: grp.name || '',
+      branch: grp.branch || '',
     });
     setErrors({});
     setModalOpen(true);
@@ -81,15 +67,17 @@ export default function GroupsPage() {
     e.preventDefault();
     const errs = validateForm(form, {
       name: { required: true, requiredMessage: 'Guruh nomini kiriting' },
-      ageRange: { required: true, requiredMessage: "Yosh oralig'ini kiriting" },
-      capacity: { required: true, positive: true },
+      branch: { required: true, requiredMessage: 'Filial nomini kiriting' },
     });
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       return;
     }
 
-    const payload = { ...form, capacity: Number(form.capacity) };
+    const payload = {
+      name: form.name.trim(),
+      branch: form.branch.trim(),
+    };
     if (editingGroup) {
       const saveRes = dispatchMutation(dispatch, updateGroup({ ...payload, id: editingGroup.id }));
       if (!saveRes.ok) return;
@@ -116,7 +104,7 @@ export default function GroupsPage() {
     <div>
       <PageHeader
         title="Guruhlar"
-        subtitle="Guruh sig'imi, tarbiyachilar va bolalar taqsimoti"
+        subtitle="Guruhlar, filiallar va bolalar taqsimoti"
         actions={
           <button type="button" className="btn btn-primary" onClick={openCreateModal}>
             <Plus size={18} />
@@ -133,9 +121,6 @@ export default function GroupsPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 18, marginBottom: 24 }}>
           {groups.map((grp) => {
             const count = children.filter((c) => c.groupId === grp.id).length;
-            const ratio = Math.min(100, Math.round((count / Math.max(1, grp.capacity)) * 100));
-            const teacher = staffMap.get(grp.teacherId);
-            const assistant = staffMap.get(grp.assistantId);
             const isSelected = selectedGroup?.id === grp.id;
 
             return (
@@ -152,7 +137,9 @@ export default function GroupsPage() {
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                   <div>
-                    <span className="badge badge-blue" style={{ marginBottom: 8 }}>{grp.ageRange}</span>
+                    <span className="badge badge-blue" style={{ marginBottom: 8 }}>
+                      {grp.branch || grp.ageRange || 'Asosiy filial'}
+                    </span>
                     <h3 style={{ fontSize: '1.22rem', fontWeight: 900 }}>{grp.name}</h3>
                   </div>
                   <div style={{ display: 'flex', gap: 6 }} onClick={(e) => e.stopPropagation()}>
@@ -165,29 +152,9 @@ export default function GroupsPage() {
                   </div>
                 </div>
 
-                <div style={{ marginTop: 12, fontSize: '0.86rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div>Tarbiyachi: <strong>{teacher?.fullName || 'Tayinlanmagan'}</strong></div>
-                  <div>Yordamchi: <strong>{assistant?.fullName || 'Tayinlanmagan'}</strong></div>
-                </div>
-
-                {/* To'lib qolish indikatori */}
-                <div style={{ marginTop: 16 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 800, marginBottom: 6 }}>
-                    <span>To&apos;lganlik darajasi</span>
-                    <span style={{ color: ratio >= 90 ? 'var(--accent-red)' : 'var(--accent-green)' }}>
-                      {count} / {grp.capacity} ({ratio}%)
-                    </span>
-                  </div>
-                  <div style={{ height: 8, borderRadius: 999, backgroundColor: 'var(--bg-elevated)', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${ratio}%`,
-                        height: '100%',
-                        backgroundColor: ratio >= 90 ? 'var(--accent-red)' : ratio >= 70 ? 'var(--accent-yellow)' : 'var(--accent-green)',
-                        borderRadius: 999,
-                      }}
-                    />
-                  </div>
+                <div style={{ marginTop: 14, fontSize: '0.88rem', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>Filial: <strong>{grp.branch || "Ko'rsatilmagan"}</strong></span>
+                  <span className="badge badge-green">{count} nafar bola</span>
                 </div>
               </div>
             );
@@ -247,9 +214,9 @@ export default function GroupsPage() {
                           {ch.fullName}
                         </button>
                       </td>
-                      <td>{calculateAge(ch.birthDate)} yosh</td>
-                      <td>{ch.parentName}</td>
-                      <td>{ch.parentPhone}</td>
+                      <td>{ch.birthDate ? `${calculateAge(ch.birthDate)} yosh` : '—'}</td>
+                      <td>{ch.parentName || '—'}</td>
+                      <td>{ch.parentPhone || '—'}</td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                           <ArrowRightLeft size={14} style={{ color: 'var(--text-muted)' }} />
@@ -286,6 +253,7 @@ export default function GroupsPage() {
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editingGroup ? 'Guruhni tahrirlash' : 'Yangi guruh yaratish'}
+        size="sm"
         footer={
           <>
             <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>
@@ -297,65 +265,26 @@ export default function GroupsPage() {
           </>
         }
       >
-        <form id="group-form" onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="form-grid">
-            <FormField label="Guruh nomi" required error={errors.name}>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Masalan: Quyoshcha"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-            </FormField>
-            <FormField label="Yosh oralig'i" required error={errors.ageRange}>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Masalan: 3–4 yosh"
-                value={form.ageRange}
-                onChange={(e) => setForm({ ...form, ageRange: e.target.value })}
-              />
-            </FormField>
-            <FormField label="Tarbiyachi">
-              <select
-                className="form-control"
-                value={form.teacherId}
-                onChange={(e) => setForm({ ...form, teacherId: e.target.value })}
-              >
-                <option value="">Tanlang</option>
-                {staff.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.fullName} ({s.role})
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="Tarbiyachi yordamchisi">
-              <select
-                className="form-control"
-                value={form.assistantId}
-                onChange={(e) => setForm({ ...form, assistantId: e.target.value })}
-              >
-                <option value="">Tanlang</option>
-                {staff.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.fullName} ({s.role})
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="Sig'im (bolalar soni)" required error={errors.capacity}>
-              <input
-                type="number"
-                min="1"
-                max="40"
-                className="form-control"
-                value={form.capacity}
-                onChange={(e) => setForm({ ...form, capacity: e.target.value })}
-              />
-            </FormField>
-          </div>
+        <form id="group-form" onSubmit={handleSave} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <FormField label="Guruh nomi" required error={errors.name}>
+            <input
+              type="text"
+              autoFocus
+              className={`form-control ${errors.name ? 'form-control-error' : ''}`}
+              placeholder="Masalan: Quyoshcha"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </FormField>
+          <FormField label="Filiali" required error={errors.branch}>
+            <input
+              type="text"
+              className={`form-control ${errors.branch ? 'form-control-error' : ''}`}
+              placeholder="Masalan: Chilonzor filiali"
+              value={form.branch}
+              onChange={(e) => setForm({ ...form, branch: e.target.value })}
+            />
+          </FormField>
         </form>
       </Modal>
 
